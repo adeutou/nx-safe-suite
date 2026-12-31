@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/route-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Declarative RBAC, rate-limiting and schema validation middleware for Next.js API Routes and Server Actions.",
   "license": "MIT",
   "type": "module",
