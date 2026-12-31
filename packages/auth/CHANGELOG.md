@@ -1,5 +1,12 @@
 # @nx-safe-suite/auth
 
+## 0.3.0
+
+### Minor Changes
+
+- 71c5ce8: Types of `@nx-safe-suite/auth/jwt` are also found with the old `"moduleResolution": "node"`.
+- 71c5ce8: Require Node.js 20 or later (`engines`), the oldest version the packages are tested on. Releases now carry npm provenance and an SBOM.
+
 ## 0.2.0
 
 ### Minor Changes

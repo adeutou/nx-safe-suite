@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/api-response",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "RFC 9457 compliant, typed API response helpers for Next.js.",
   "license": "MIT",
   "type": "module",

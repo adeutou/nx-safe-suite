@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/webhooks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Receive and send webhooks in Next.js: HMAC signatures, typed events, replay protection, idempotency and retries.",
   "license": "MIT",
   "type": "module",
