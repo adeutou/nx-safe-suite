@@ -27,6 +27,7 @@
   --pkg-guard: #EF4444;
   --pkg-cache: #10B981;
   --pkg-audit: #F59E0B;
+  --pkg-obs:   #06B6D4;
 
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
