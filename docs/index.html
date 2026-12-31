@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>nx-safe-suite — Documentation</title>
-  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, observability, and background jobs." />
+  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, observability, background jobs, and webhooks." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -135,6 +135,14 @@
       <a class="nav-item" onclick="navigate('jobs-failures')">Failures &amp; idempotency</a>
       <a class="nav-item" onclick="navigate('jobs-stores')">Stores</a>
     </div>
+    <a class="nav-item" onclick="navigate('webhooks')">
+      <span class="nav-dot" style="background: var(--pkg-hooks)"></span>
+      webhooks
+    </a>
+    <div class="nav-sub" id="sub-webhooks" style="display:none">
+      <a class="nav-item" onclick="navigate('webhooks-replays')">Replays &amp; failures</a>
+      <a class="nav-item" onclick="navigate('webhooks-send')">Send webhooks</a>
+    </div>
   </div>
 
   <div class="nav-section">
@@ -152,16 +160,16 @@
 <!-- INTRO -->
 <section class="doc-section" id="sec-intro">
   <h1>nx-safe-suite</h1>
-  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just seven focused packages that compose well together.</p>
+  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just eight focused packages that compose well together.</p>
 
   <div class="stat-row">
-    <div class="stat"><span class="stat-value">7</span><span class="stat-label">packages</span></div>
-    <div class="stat"><span class="stat-value">503</span><span class="stat-label">unit tests</span></div>
+    <div class="stat"><span class="stat-value">8</span><span class="stat-label">packages</span></div>
+    <div class="stat"><span class="stat-value">571</span><span class="stat-label">unit tests</span></div>
     <div class="stat"><span class="stat-value">0</span><span class="stat-label">mandatory runtime deps</span></div>
     <div class="stat"><span class="stat-value">MIT</span><span class="stat-label">license</span></div>
   </div>
 
-  <h2>The seven packages</h2>
+  <h2>The eight packages</h2>
   <div class="card-grid">
     <div class="card" onclick="navigate('env')">
       <div class="card-dot" style="background: var(--pkg-env)"></div>
@@ -198,6 +206,11 @@
       <div class="card-name">@nx-safe-suite/jobs</div>
       <div class="card-desc">Background jobs on Postgres or Redis, with retries, backoff, a dead-letter queue and idempotency.</div>
     </div>
+    <div class="card" onclick="navigate('webhooks')">
+      <div class="card-dot" style="background: var(--pkg-hooks)"></div>
+      <div class="card-name">@nx-safe-suite/webhooks</div>
+      <div class="card-desc">Receive and send webhooks with HMAC signatures, typed events, replay protection and retries.</div>
+    </div>
   </div>
 
   <h2>How they fit together</h2>
@@ -230,6 +243,7 @@ pnpm add @nx-safe-suite/server-cache
 pnpm add @nx-safe-suite/audit-log
 pnpm add @nx-safe-suite/observability @opentelemetry/api
 pnpm add @nx-safe-suite/jobs
+pnpm add @nx-safe-suite/webhooks
 </code><span class="pre-label">Shell</span></pre>
 
   <h2>Requirements</h2>
@@ -1244,10 +1258,120 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
   <p><code>MemoryJobStore</code> is for development and tests. <code>jobs.drain()</code> runs what is due and returns, so tests need no waiting.</p>
 </section>
 
+<!-- WEBHOOKS -->
+<section class="doc-section" id="sec-webhooks">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-hooks);border-color:var(--pkg-hooks);background:rgba(132,204,22,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-hooks)"></span>@nx-safe-suite/webhooks
+    </span>
+    <span class="pkg-version">v0.1.0</span>
+  </div>
+  <h1>Webhooks</h1>
+  <p class="lead">Receive events that you can trust, once each, and send signed events to your customers.</p>
+
+  <h2>Receive webhooks</h2>
+  <pre><code><span class="cm">// app/api/webhooks/stripe/route.ts</span>
+<span class="kw">const</span> InvoicePaid = z.<span class="fn">object</span>({
+  data: z.<span class="fn">object</span>({ object: z.<span class="fn">object</span>({ id: z.<span class="fn">string</span>(), amount_paid: z.<span class="fn">number</span>() }) }),
+});
+
+<span class="kw">export</span> <span class="kw">const</span> POST = <span class="fn">createWebhook</span>({
+  name: <span class="st">"stripe"</span>,
+  verifier: <span class="fn">stripe</span>({ secret: process.env.STRIPE_WEBHOOK_SECRET }),
+  store: <span class="kw">new</span> <span class="fn">PostgresWebhookStore</span>({ client: pool }),
+  events: [
+    <span class="fn">on</span>(<span class="st">"invoice.paid"</span>, InvoicePaid, <span class="kw">async</span> ({ payload }) =&gt; {
+      <span class="kw">await</span> <span class="fn">markAsPaid</span>(payload.data.object.id);
+    }),
+  ],
+});
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>The signature is checked on the exact bytes received, then the payload is validated and typed by your schema. Event types that have no handler are accepted and ignored.</p>
+
+  <h2>Senders</h2>
+  <ul>
+    <li><code>standard</code>: Standard Webhooks, Svix (Clerk, Resend...) and <code>createWebhookSender</code></li>
+    <li><code>stripe</code>, <code>github</code>, <code>shopify</code></li>
+    <li><code>hmac</code>: other senders that sign with an HMAC, such as Slack</li>
+  </ul>
+  <p>To change a secret, pass both: <code>secret: [newSecret, oldSecret]</code>.</p>
+
+  <h2>Stores</h2>
+  <p><code>PostgresWebhookStore</code> (add the SQL of <code>postgresSchema()</code> to your migrations), <code>RedisWebhookStore</code>, or <code>MemoryWebhookStore</code> for development and tests.</p>
+</section>
+
+<!-- WEBHOOKS-REPLAYS -->
+<section class="doc-section" id="sec-webhooks-replays">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-hooks);border-color:var(--pkg-hooks);background:rgba(132,204,22,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-hooks)"></span>@nx-safe-suite/webhooks
+    </span>
+  </div>
+  <h1>Replays and failures</h1>
+
+  <h2>Replays and repeated events</h2>
+  <ul>
+    <li><strong>Time</strong>: requests signed more than 5 minutes ago are refused, if the sender signs the time.</li>
+    <li><strong>Memory</strong>: handled events are remembered for 7 days (<code>retention</code>), and accepted without running the handler again.</li>
+  </ul>
+
+  <div class="callout warn">
+    <strong>GitHub and Shopify do not sign the time</strong>
+    A copy of a request is accepted again once <code>retention</code> is over. Choose a longer one if this matters.
+  </div>
+
+  <h2>Failures</h2>
+  <p>When a handler throws, the answer is a 500 and the event is released, so that the sender tries again. Some never do, such as GitHub, and all of them wait only a few seconds. For slow or important work, add a background job:</p>
+  <pre><code><span class="fn">on</span>(<span class="st">"invoice.paid"</span>, InvoicePaid, <span class="kw">async</span> ({ key, payload }) =&gt; {
+  <span class="kw">await</span> jobs.<span class="fn">enqueue</span>(sendReceipt, { id: payload.data.object.id }, { idempotencyKey: key });
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <div class="callout info">
+    <strong>Use the key of the event</strong>
+    If the process is killed before an event is recorded as handled, it is handled again when the sender repeats it. With <code>event.key</code> as idempotency key, this has no effect.
+  </div>
+</section>
+
+<!-- WEBHOOKS-SEND -->
+<section class="doc-section" id="sec-webhooks-send">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-hooks);border-color:var(--pkg-hooks);background:rgba(132,204,22,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-hooks)"></span>@nx-safe-suite/webhooks
+    </span>
+  </div>
+  <h1>Send webhooks</h1>
+  <pre><code><span class="cm">// Once per customer</span>
+<span class="kw">const</span> secret = <span class="fn">generateSecret</span>();
+
+<span class="kw">const</span> webhooks = <span class="fn">createWebhookSender</span>();
+<span class="kw">await</span> webhooks.<span class="fn">send</span>({
+  url: <span class="st">"https://customer.example.com/webhooks"</span>,
+  secret,
+  type: <span class="st">"order.paid"</span>,
+  data: { orderId: <span class="st">"123"</span> },
+});
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>Requests follow the Standard Webhooks format, which has libraries in most languages. <code>send</code> tries 3 times, then throws a <code>WebhookDeliveryError</code>. To retry for hours, call it from a background job with <code>maxAttempts: 1</code>.</p>
+
+  <h2>URLs given by customers</h2>
+  <p>Only <code>https:</code> is accepted, private addresses are refused and redirections are not followed. This makes it harder for a customer to make your server call your own network.</p>
+
+  <div class="callout warn">
+    <strong>Names that lead to private addresses</strong>
+    The URL alone does not show this. Check the resolved addresses with <code>checkUrl</code> and <code>isPrivateHost</code>, as shown in the README of the package.
+  </div>
+</section>
+
 <!-- CHANGELOG -->
 <section class="doc-section" id="sec-changelog">
   <h1>Changelog</h1>
   <p class="lead">All notable changes to the packages in this monorepo.</p>
+
+  <h2>webhooks 0.1.0</h2>
+
+  <h3>@nx-safe-suite/webhooks</h3>
+  <p>Initial release. <code>createWebhook</code> with verified and typed events, replay protection and idempotency on Postgres, Redis or memory, and <code>createWebhookSender</code> with signatures and retries.</p>
 
   <h2>jobs 0.1.0</h2>
 
@@ -1314,6 +1438,10 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
     <button class="mobile-nav-btn" data-key="jobs" onclick="navigate('jobs')">
       <div class="dot" style="background:var(--pkg-jobs)"></div>
       jobs
+    </button>
+    <button class="mobile-nav-btn" data-key="webhooks" onclick="navigate('webhooks')">
+      <div class="dot" style="background:var(--pkg-hooks)"></div>
+      webhooks
     </button>
     <button class="mobile-nav-btn" data-key="changelog" onclick="navigate('changelog')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>

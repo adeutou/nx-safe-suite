@@ -9,7 +9,7 @@
 
 ## Why
 
-Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same seven things: environment validation, response shapes, access control, caching, audit logging, observability, and background jobs.
+Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same eight things: environment validation, response shapes, access control, caching, audit logging, observability, background jobs, and webhooks.
 
 `nx-safe-suite` is a small set of packages that solve each of those problems without locking you into a framework on top of a framework.
 
@@ -24,6 +24,7 @@ Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, 
 | [`@nx-safe-suite/audit-log`](./packages/audit-log)         | Structured audit trail with automatic masking, change history, background writes, retention and tamper detection                                 | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/audit-log)](https://www.npmjs.com/package/@nx-safe-suite/audit-log)         |
 | [`@nx-safe-suite/observability`](./packages/observability) | Structured logs, OpenTelemetry traces and metrics, correlation IDs and Sentry reporting, all linked by the same IDs                              | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/observability)](https://www.npmjs.com/package/@nx-safe-suite/observability) |
 | [`@nx-safe-suite/jobs`](./packages/jobs)                   | Background jobs on Postgres or Redis, with retries, exponential backoff, a dead-letter queue and idempotency                                     | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/jobs)](https://www.npmjs.com/package/@nx-safe-suite/jobs)                   |
+| [`@nx-safe-suite/webhooks`](./packages/webhooks)           | Receive and send webhooks with HMAC signatures, typed events, replay protection, idempotency and retries                                         | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/webhooks)](https://www.npmjs.com/package/@nx-safe-suite/webhooks)           |
 
 Install only what you need: no package depends on another. Versions are below 1.0, so a minor version can contain breaking changes. Each package lists them in its `CHANGELOG.md`.
 
@@ -32,7 +33,8 @@ Install only what you need: no package depends on another. Versions are below 1.
 ```bash
 pnpm add @nx-safe-suite/env @nx-safe-suite/api-response @nx-safe-suite/route-guard \
   @nx-safe-suite/server-cache @nx-safe-suite/audit-log \
-  @nx-safe-suite/observability @nx-safe-suite/jobs @opentelemetry/api zod
+  @nx-safe-suite/observability @nx-safe-suite/jobs @nx-safe-suite/webhooks \
+  @opentelemetry/api zod
 ```
 
 `zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication, and `observability` needs `@opentelemetry/api`.
@@ -173,7 +175,8 @@ nx-safe-suite/
 │   ├── server-cache/
 │   ├── audit-log/
 │   ├── observability/
-│   └── jobs/
+│   ├── jobs/
+│   └── webhooks/
 ├── docs/          # Documentation site (static HTML)
 ├── apps/          # Placeholders for a future docs site and example app
 └── .changeset/    # Versioning via Changesets
