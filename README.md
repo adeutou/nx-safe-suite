@@ -1,92 +1,164 @@
 # nx-safe-suite
 
-> A suite of type-safe, production-grade building blocks for Next.js backends.
+> A suite of type-safe, composable building blocks for production-grade Next.js backends.
 
 [![CI](https://github.com/adeutou/nx-safe-suite/actions/workflows/ci.yml/badge.svg)](https://github.com/adeutou/nx-safe-suite/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
+[Documentation](https://adeutou.github.io/nx-safe-suite/)
+
 ## Why
 
-Next.js gives you a powerful set of primitives (API routes, Server Actions, RSC, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same five things: environment validation, response shapes, auth/RBAC middleware, caching, and audit logging.
+Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same five things: environment validation, response shapes, access control, caching, and audit logging.
 
-`nx-safe-suite` is a small, composable set of independently-publishable packages that solve each of those problems without locking you into a framework-on-top-of-a-framework.
+`nx-safe-suite` is a small set of packages that solve each of those problems without locking you into a framework on top of a framework.
 
 ## Packages
 
-| Package                                          | Description                                                                  | Version                                                                                                          |
-| ------------------------------------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`@nx-safe-suite/env`](./packages/env)               | Strict, type-safe environment variable validation, powered by Zod.            | ![npm](https://img.shields.io/npm/v/@nx-safe-suite/env)               |
-| [`@nx-safe-suite/api-response`](./packages/api-response) | RFC 9457 compliant, typed API response helpers (success, errors, pagination). | ![npm](https://img.shields.io/npm/v/@nx-safe-suite/api-response)      |
-| [`@nx-safe-suite/route-guard`](./packages/route-guard)   | Declarative RBAC, rate-limiting and schema validation for routes & Server Actions. | ![npm](https://img.shields.io/npm/v/@nx-safe-suite/route-guard)       |
-| [`@nx-safe-suite/server-cache`](./packages/server-cache) | Multi-tier (memory → Redis → source) server cache with tag-based invalidation. | ![npm](https://img.shields.io/npm/v/@nx-safe-suite/server-cache)      |
-| [`@nx-safe-suite/audit-log`](./packages/audit-log)       | Structured, GDPR-friendly audit logging with pluggable transports.            | ![npm](https://img.shields.io/npm/v/@nx-safe-suite/audit-log)         |
+| Package                                                  | What it does                                                                                                                                     | npm                                                                                                                           |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`@nx-safe-suite/env`](./packages/env)                   | Validates environment variables at startup, separates server from client ones, and detects secrets about to reach the browser                    | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/env)](https://www.npmjs.com/package/@nx-safe-suite/env)                   |
+| [`@nx-safe-suite/api-response`](./packages/api-response) | Consistent success and RFC 9457 error responses, business errors, Zod validation errors, offset and cursor pagination, correlation IDs           | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/api-response)](https://www.npmjs.com/package/@nx-safe-suite/api-response) |
+| [`@nx-safe-suite/route-guard`](./packages/route-guard)   | Authentication, roles, permissions, attribute-based rules, rate limiting, concurrency locks and validation for Route Handlers and Server Actions | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/route-guard)](https://www.npmjs.com/package/@nx-safe-suite/route-guard)   |
+| [`@nx-safe-suite/server-cache`](./packages/server-cache) | Memory and Redis cache with tenants, tags, stampede protection, Redis failure handling and metrics                                               | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/server-cache)](https://www.npmjs.com/package/@nx-safe-suite/server-cache) |
+| [`@nx-safe-suite/audit-log`](./packages/audit-log)       | Structured audit trail with automatic masking, change history, background writes, retention and tamper detection                                 | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/audit-log)](https://www.npmjs.com/package/@nx-safe-suite/audit-log)       |
 
-Each package is independent, install only what you need. They're designed to compose well together, but none of them depends on the others by default.
+Install only what you need: no package depends on another. Versions are below 1.0, so a minor version can contain breaking changes. Each package lists them in its `CHANGELOG.md`.
 
-## Quick start
+## Installation
 
 ```bash
-pnpm add @nx-safe-suite/env zod
+pnpm add @nx-safe-suite/env @nx-safe-suite/api-response @nx-safe-suite/route-guard \
+  @nx-safe-suite/server-cache @nx-safe-suite/audit-log zod
 ```
 
+`zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication.
+
+The packages are tested on Node.js 20, 22 and 24.
+
+## Using them together
+
+Configure each package once:
+
 ```ts
-// env.ts
-import { createEnv } from "@nx-safe-suite/env";
+// lib/server.ts
+import { headers } from "next/headers";
 import { z } from "zod";
+import { createEnv } from "@nx-safe-suite/env";
+import { createGuard } from "@nx-safe-suite/route-guard";
+import { createCache, MemoryStore } from "@nx-safe-suite/server-cache";
+import {
+  auditContextFromHeaders,
+  ConsoleTransport,
+  createAuditLog,
+} from "@nx-safe-suite/audit-log";
 
 export const env = createEnv({
-  server: {
-    DATABASE_URL: z.string().url(),
-  },
-  client: {
-    NEXT_PUBLIC_API_URL: z.string().url(),
-  },
+  server: { JWT_SECRET: z.string().min(32) },
   runtimeEnv: process.env,
-  clientEnv: {
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
-  },
+});
+
+export const guard = createGuard({
+  jwt: { secret: env.JWT_SECRET },
+  rolePermissions: { admin: ["*:*"], editor: ["posts:*"] },
+  rateLimit: { max: 100, window: "1m" },
+});
+
+export const cache = createCache({ layers: [new MemoryStore()], defaultTtl: 300 });
+
+export const audit = createAuditLog({
+  serviceName: "blog",
+  transports: [new ConsoleTransport()],
+  context: async () => auditContextFromHeaders(await headers()),
 });
 ```
 
-See each package's README for full documentation.
+Then a Route Handler only contains what is specific to it:
+
+```ts
+// app/api/posts/[id]/route.ts
+import { z } from "zod";
+import { forRequest, withErrorHandling } from "@nx-safe-suite/api-response";
+import { audit, cache, guard } from "@/lib/server";
+
+const params = z.object({ id: z.string() });
+
+const getPost = cache((id: string) => db.post.findUnique({ where: { id } }), {
+  namespace: "posts",
+  tags: (id) => [`post:${id}`],
+});
+
+export const GET = withErrorHandling(
+  guard.withGuard({ permissions: ["posts:read"], params }, async (req, { params }) => {
+    const api = forRequest(req);
+    const post = await getPost(params.id);
+    return post ? api.ok(post) : api.notFound({ code: "POST_NOT_FOUND" });
+  }),
+);
+
+export const PATCH = withErrorHandling(
+  guard.withGuard(
+    { permissions: ["posts:write"], params, body: z.object({ title: z.string().min(1) }) },
+    async (req, { user, params, body }) => {
+      const api = forRequest(req);
+      const before = await db.post.findUnique({ where: { id: params.id } });
+      if (!before) return api.notFound({ code: "POST_NOT_FOUND" });
+
+      const after = await db.post.update({ where: { id: params.id }, data: body });
+      await cache.invalidateTag(`post:${params.id}`);
+      await audit.log({
+        action: "post.update",
+        actor: { id: user.id },
+        resource: { type: "post", id: params.id },
+        changes: { before, after },
+        correlationId: api.correlationId,
+      });
+      return api.ok(after);
+    },
+  ),
+);
+```
+
+This setup keeps the cache and the rate limits in memory, which suits a single server. With several, use the Redis stores described in the [`route-guard`](./packages/route-guard#distributed-rate-limiting) and [`server-cache`](./packages/server-cache#several-servers) READMEs.
 
 ## Repository structure
 
 This is a monorepo managed with [pnpm workspaces](https://pnpm.io/workspaces) and [Turborepo](https://turbo.build/repo).
 
 ```
-next-safe-suite/
-├── apps/
-│   ├── docs/      # Documentation site
-│   └── example/   # Next.js app demonstrating the packages together
+nx-safe-suite/
 ├── packages/
 │   ├── env/
 │   ├── api-response/
 │   ├── route-guard/
 │   ├── server-cache/
 │   └── audit-log/
+├── docs/          # Documentation site (static HTML)
+├── apps/          # Placeholders for a future docs site and example app
 └── .changeset/    # Versioning via Changesets
 ```
 
 ## Development
 
+Requires Node.js 20 or later and pnpm 9.
+
 ```bash
 pnpm install     # install all workspace dependencies
-pnpm build       # build all packages (via Turborepo)
+pnpm build       # build all packages
 pnpm test        # run all test suites
-pnpm lint        # lint all packages
 pnpm typecheck   # typecheck all packages
 ```
 
 To work on a single package:
 
 ```bash
-pnpm --filter @nx-safe-suite/env dev
+pnpm --filter @nx-safe-suite/env dev    # rebuild on change
+pnpm --filter @nx-safe-suite/env test
 ```
 
 ## Contributing
 
-Contributions are welcome. Please open an issue before starting work on a larger feature. Every pull request that changes the public behavior of a package should include a changeset:
+Contributions are welcome. Please open an issue before starting work on a larger feature. Every pull request that changes the public behaviour of a package should include tests, documentation and a changeset:
 
 ```bash
 pnpm changeset
@@ -94,11 +166,11 @@ pnpm changeset
 
 ## Release process
 
-Releases are automated via [Changesets](https://github.com/changesets/changesets) and GitHub Actions:
+Releases are automated with [Changesets](https://github.com/changesets/changesets) and GitHub Actions:
 
-1. Merge PRs with changesets into `main`.
-2. The Release workflow opens a "Version Packages" PR aggregating all pending changesets.
-3. Merging that PR triggers the build and publishes updated packages to npm.
+1. Merge pull requests with changesets into `main`.
+2. The Release workflow opens or updates a "chore: version packages" pull request with all pending changesets.
+3. Merging it publishes the updated packages to npm.
 
 ## License
 
