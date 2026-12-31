@@ -24,6 +24,30 @@ export interface HttpTransportOptions {
    * Defaults to `5000`.
    */
   timeoutMs?: number;
+  /**
+   * When wrapped in a `QueueTransport`, POST each batch as a JSON array in a
+   * single request instead of one request per entry. The endpoint must accept
+   * arrays.
+   * Defaults to `false`.
+   */
+  batch?: boolean;
+}
+
+/** `retryable: false` tells `QueueTransport` that trying again is pointless. */
+class AuditHttpError extends Error {
+  override readonly name = "AuditHttpError";
+
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Timeouts, rate limiting and server errors may go away; other statuses will not. */
+function isRetryableStatus(status: number): boolean {
+  return status >= 500 || status === 408 || status === 425 || status === 429;
 }
 
 function delay(ms: number): Promise<void> {
@@ -32,7 +56,8 @@ function delay(ms: number): Promise<void> {
 
 /**
  * POSTs audit entries as JSON to an HTTP endpoint.
- * Retries on network errors or 5xx responses.
+ * Retries on network errors, timeouts and 408, 425, 429 or 5xx responses.
+ * Entries carry an `id` that the endpoint can use to ignore duplicates.
  *
  * @example
  * new HttpTransport({
@@ -46,62 +71,60 @@ export class HttpTransport implements AuditTransport {
   private readonly maxAttempts: number;
   private readonly retryDelayMs: number;
   private readonly timeoutMs: number;
+  readonly sendBatch?: (entries: readonly AuditEntry[]) => Promise<void>;
 
   constructor(opts: HttpTransportOptions) {
     this.url = opts.url;
     this.headers = opts.headers ?? {};
-    this.maxAttempts = opts.maxAttempts ?? 3;
+    this.maxAttempts = Math.max(1, opts.maxAttempts ?? 3);
     this.retryDelayMs = opts.retryDelayMs ?? 500;
     this.timeoutMs = opts.timeoutMs ?? 5000;
+    if (opts.batch) this.sendBatch = (entries) => this.post(JSON.stringify(entries));
   }
 
   async send(entry: AuditEntry): Promise<void> {
-    const body = JSON.stringify(entry);
-    let lastError: unknown;
+    await this.post(JSON.stringify(entry));
+  }
 
-    for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
+  private async post(body: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-
-        const res = await fetch(this.url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...this.headers,
-          },
-          body,
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeout);
-
-        if (res.ok) return;
-
-        // Retry on 5xx
-        if (res.status >= 500 && attempt < this.maxAttempts) {
-          lastError = new Error(`HTTP ${res.status} from audit webhook`);
-          await delay(this.retryDelayMs * attempt);
-          continue;
-        }
-
-        // 4xx — don't retry
-        throw new Error(
-          `Audit webhook rejected entry with HTTP ${res.status}: ${await res.text().catch(() => "")}`,
-        );
+        await this.request(body);
+        return;
       } catch (error) {
-        if ((error as Error)?.name === "AbortError") {
-          lastError = new Error(`Audit webhook timed out after ${this.timeoutMs}ms`);
-        } else {
-          lastError = error;
-        }
-
-        if (attempt < this.maxAttempts) {
-          await delay(this.retryDelayMs * attempt);
-        }
+        const permanent = error instanceof AuditHttpError && !error.retryable;
+        if (permanent || attempt >= this.maxAttempts) throw error;
+        await delay(this.retryDelayMs * attempt);
       }
     }
+  }
 
-    throw lastError;
+  private async request(body: string): Promise<void> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const res = await fetch(this.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...this.headers },
+        body,
+        signal: controller.signal,
+      });
+      // Releases the connection. The body is not reported: endpoints often echo
+      // the entry they reject.
+      await res.body?.cancel().catch(() => undefined);
+      if (!res.ok) {
+        throw new AuditHttpError(
+          `Audit webhook responded with HTTP ${res.status}`,
+          isRetryableStatus(res.status),
+        );
+      }
+    } catch (error) {
+      if (controller.signal.aborted && !(error instanceof AuditHttpError)) {
+        throw new AuditHttpError(`Audit webhook timed out after ${this.timeoutMs}ms`, true);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 }
