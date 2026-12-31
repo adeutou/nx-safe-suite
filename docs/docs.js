@@ -36,6 +36,8 @@ const SECTIONS = {
   'webhooks':          'sec-webhooks',
   'webhooks-replays':  'sec-webhooks-replays',
   'webhooks-send':     'sec-webhooks-send',
+  'auth':              'sec-auth',
+  'auth-providers':    'sec-auth-providers',
   'changelog':         'sec-changelog',
 };
 
@@ -69,9 +71,11 @@ const SUBS = {
   'webhooks':         'sub-webhooks',
   'webhooks-replays': 'sub-webhooks',
   'webhooks-send':    'sub-webhooks',
+  'auth':             'sub-auth',
+  'auth-providers':   'sub-auth',
 };
 
-const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs', 'sub-jobs', 'sub-webhooks'];
+const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs', 'sub-jobs', 'sub-webhooks', 'sub-auth'];
 
 let current = 'intro';
 
