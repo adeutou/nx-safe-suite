@@ -1,24 +1,43 @@
+import {
+  applyCorrelationId,
+  formatLinkHeader,
+  mergeHeaders,
+  uriForHeader,
+  validCorrelationId,
+} from "./headers";
 import { buildPaginationMeta } from "./pagination";
-import type { ApiSuccessResponse, SuccessOptions } from "./types";
+import type { ApiSuccessResponse, CommonOptions, SuccessOptions } from "./types";
 
-const DEFAULT_HEADERS = {
-  "Content-Type": "application/json",
-};
-
-function buildSuccessBody<T>(data: T, opts: SuccessOptions = {}): ApiSuccessResponse<T> {
+function buildSuccessBody<T>(data: T, opts: SuccessOptions): ApiSuccessResponse<T> {
   const { links, pagination, meta: extraMeta } = opts;
-
-  const meta = {
-    timestamp: new Date().toISOString(),
-    ...(pagination ? { pagination: buildPaginationMeta(pagination) } : {}),
-    ...extraMeta,
-  };
+  const correlationId = validCorrelationId(opts.correlationId);
 
   return {
-    data,
-    meta,
+    // `undefined` would remove the member from the JSON.
+    data: data === undefined ? (null as T) : data,
+    meta: {
+      timestamp: new Date().toISOString(),
+      ...extraMeta,
+      ...(pagination ? { pagination: buildPaginationMeta(pagination) } : {}),
+      ...(correlationId ? { correlationId } : {}),
+    },
     ...(links ? { links } : {}),
   };
+}
+
+function success<T>(
+  status: number,
+  data: T,
+  opts: SuccessOptions,
+  defaults: Record<string, string> = {},
+): Response {
+  const link = opts.linkHeader && opts.links ? formatLinkHeader(opts.links) : "";
+  const headers = mergeHeaders(
+    { "Content-Type": "application/json", ...(link ? { Link: link } : {}), ...defaults },
+    opts.headers,
+  );
+  applyCorrelationId(headers, opts.correlationId);
+  return Response.json(buildSuccessBody(data, opts), { status, headers });
 }
 
 /**
@@ -28,11 +47,7 @@ function buildSuccessBody<T>(data: T, opts: SuccessOptions = {}): ApiSuccessResp
  * return ok(user, { links: { self: `/api/users/${user.id}` } });
  */
 export function ok<T>(data: T, opts: SuccessOptions = {}): Response {
-  const status = opts.status ?? 200;
-  return Response.json(buildSuccessBody(data, opts), {
-    status,
-    headers: { ...DEFAULT_HEADERS, ...opts.headers },
-  });
+  return success(opts.status ?? 200, data, opts);
 }
 
 /**
@@ -43,16 +58,8 @@ export function ok<T>(data: T, opts: SuccessOptions = {}): Response {
  * return created(newUser, { links: { self: `/api/users/${newUser.id}` } });
  */
 export function created<T>(data: T, opts: SuccessOptions = {}): Response {
-  const headers: Record<string, string> = {
-    ...DEFAULT_HEADERS,
-    ...opts.headers,
-  };
-
-  if (opts.links?.self) {
-    headers["Location"] = opts.links.self;
-  }
-
-  return Response.json(buildSuccessBody(data, opts), { status: 201, headers });
+  const self = opts.links?.self;
+  return success(201, data, opts, self ? { Location: uriForHeader(self) } : {});
 }
 
 /**
@@ -62,10 +69,7 @@ export function created<T>(data: T, opts: SuccessOptions = {}): Response {
  * return accepted({ jobId: "abc-123" });
  */
 export function accepted<T>(data: T, opts: SuccessOptions = {}): Response {
-  return Response.json(buildSuccessBody(data, opts), {
-    status: 202,
-    headers: { ...DEFAULT_HEADERS, ...opts.headers },
-  });
+  return success(202, data, opts);
 }
 
 /**
@@ -75,9 +79,8 @@ export function accepted<T>(data: T, opts: SuccessOptions = {}): Response {
  * @example
  * return noContent();
  */
-export function noContent(opts: Pick<SuccessOptions, "headers"> = {}): Response {
-  return new Response(null, {
-    status: 204,
-    headers: opts.headers,
-  });
+export function noContent(opts: CommonOptions = {}): Response {
+  const headers = mergeHeaders({}, opts.headers);
+  applyCorrelationId(headers, opts.correlationId);
+  return new Response(null, { status: 204, headers });
 }

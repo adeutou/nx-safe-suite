@@ -32,7 +32,17 @@ export interface OffsetPaginationMeta {
 /** Cursor-based pagination metadata. */
 export interface CursorPaginationMeta {
   kind: "cursor";
+  /**
+   * Same value as `nextCursor`.
+   * @deprecated Read `nextCursor`.
+   */
   cursor: string | null;
+  /** Cursor of the next page, `null` on the last one. */
+  nextCursor: string | null;
+  /** Cursor of the previous page, `null` on the first one or if unsupported. */
+  prevCursor: string | null;
+  /** Page size, when known. */
+  limit?: number;
   hasNextPage: boolean;
   hasPrevPage: boolean;
   /** Optional: total item count (may be omitted for performance). */
@@ -41,12 +51,17 @@ export interface CursorPaginationMeta {
 
 export type PaginationMeta = OffsetPaginationMeta | CursorPaginationMeta;
 
-/** Generic `meta` block attached to success responses. */
-export interface ApiSuccessMeta {
+/**
+ * Generic `meta` block attached to success responses. `P` is the kind of
+ * pagination, when it is known to be there.
+ */
+export interface ApiSuccessMeta<P extends PaginationMeta | undefined = PaginationMeta | undefined> {
   /** ISO 8601 timestamp of when the response was generated. */
   timestamp: string;
   /** Pagination info — present only on paginated responses. */
-  pagination?: PaginationMeta;
+  pagination?: P;
+  /** ID to quote when reporting a problem, also in `X-Correlation-Id`. */
+  correlationId?: string;
   /** Arbitrary extra metadata the caller wants to surface. */
   [key: string]: unknown;
 }
@@ -68,6 +83,16 @@ export interface ApiSuccessResponse<T> {
   links?: ApiLinks;
 }
 
+/** A page of `T` whose `meta.pagination` is always present. */
+export interface ApiPaginatedResponse<T, P extends PaginationMeta = PaginationMeta> {
+  data: T[];
+  meta: ApiSuccessMeta<P> & { pagination: P };
+  links?: ApiLinks;
+}
+
+export type OffsetPaginatedResponse<T> = ApiPaginatedResponse<T, OffsetPaginationMeta>;
+export type CursorPaginatedResponse<T> = ApiPaginatedResponse<T, CursorPaginationMeta>;
+
 // ---------------------------------------------------------------------------
 // Error envelope — RFC 9457 (Problem Details for HTTP APIs)
 // ---------------------------------------------------------------------------
@@ -81,12 +106,15 @@ export interface ApiFieldError {
   pointer: string;
   /** Human-readable message for this field. */
   message: string;
+  /** Machine-readable reason, e.g. "too_small". */
+  code?: string;
 }
 
 /**
  * RFC 9457 Problem Details error envelope, extended with:
  * - `code`: a machine-readable business error code (e.g. "USER_NOT_FOUND")
  * - `errors`: field-level validation errors (for 422 responses)
+ * - `correlationId`: the ID to quote when reporting the problem
  * - `meta`: arbitrary extra context
  *
  * ```json
@@ -116,8 +144,12 @@ export interface ApiErrorResponse {
   code?: string;
   /** Field-level errors, populated on 422 Unprocessable Entity responses. */
   errors?: ApiFieldError[];
+  /** ID to quote when reporting the problem, also in `X-Correlation-Id`. */
+  correlationId?: string;
   /** Arbitrary extra context. */
   meta?: Record<string, unknown>;
+  /** Extension members specific to the problem type (RFC 9457 §3.2). */
+  [extension: string]: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,35 +165,72 @@ export interface OffsetPaginationOptions {
 
 export interface CursorPaginationOptions {
   kind: "cursor";
-  cursor: string | null;
-  hasNextPage: boolean;
+  /** Alias of `nextCursor`. */
+  cursor?: string | null;
+  /** Cursor of the next page, `null` on the last one. */
+  nextCursor?: string | null;
+  /** Cursor of the previous page, `null` on the first one. */
+  prevCursor?: string | null;
+  limit?: number;
+  /** Defaults to whether there is a next cursor. */
+  hasNextPage?: boolean;
+  /** Defaults to whether there is a previous cursor. */
   hasPrevPage?: boolean;
   total?: number;
 }
 
 export type PaginationOptions = OffsetPaginationOptions | CursorPaginationOptions;
 
-export interface SuccessOptions {
+/** Any form accepted by `new Headers()`. */
+export type HeadersInput = Headers | Record<string, string> | Array<[string, string]>;
+
+export interface CommonOptions {
+  /**
+   * Extra headers to include in the Response. They replace the default ones,
+   * whatever their case; repeated entries such as `Set-Cookie` are all kept.
+   */
+  headers?: HeadersInput;
+  /**
+   * Added to the body and to the `X-Correlation-Id` header. Filled in by
+   * `forRequest` and `withErrorHandling`. Ignored unless it has 1 to 128
+   * letters, digits or `_ . : = / + @ -`.
+   */
+  correlationId?: string;
+}
+
+export interface SuccessOptions extends CommonOptions {
   /** HATEOAS links to include in the response. */
   links?: ApiLinks;
+  /** Also send `links` as a `Link` header (RFC 8288). Defaults to `false`. */
+  linkHeader?: boolean;
   /** Pagination options — triggers inclusion of pagination meta. */
   pagination?: PaginationOptions;
   /** Any extra key/value pairs to merge into the `meta` block. */
   meta?: Record<string, unknown>;
   /** HTTP status code override (default depends on helper, e.g. 200 for ok()). */
   status?: number;
-  /** Extra headers to include in the Response. */
-  headers?: Record<string, string>;
 }
 
-export interface ErrorOptions {
+export interface ErrorOptions extends CommonOptions {
+  /** Explanation of this occurrence. Sent to the client: no internals. */
   detail?: string;
+  /** URI reference of this occurrence (usually the request path). */
   instance?: string;
   code?: string;
   errors?: ApiFieldError[];
   meta?: Record<string, unknown>;
   /** Override the default problem type URI. */
   type?: string;
-  /** Extra headers to include in the Response. */
-  headers?: Record<string, string>;
+  /**
+   * Summary of the problem type. Should not vary between occurrences, and only
+   * be changed along with `type`. Defaults to the standard HTTP phrase.
+   */
+  title?: string;
+  /**
+   * Top-level members specific to the problem type, e.g. `{ balance: 30 }`.
+   * They cannot replace the standard ones.
+   */
+  extensions?: Record<string, unknown>;
+  /** Seconds or date for the `Retry-After` header. */
+  retryAfter?: number | Date;
 }

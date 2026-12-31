@@ -16,11 +16,33 @@ export {
   unprocessable,
   tooManyRequests,
   internalServerError,
+  methodNotAllowed,
+  unsupportedMediaType,
+  serviceUnavailable,
 } from "./errors";
-export { buildOffsetMeta, buildCursorMeta, buildPaginationMeta } from "./pagination";
+export {
+  buildOffsetMeta,
+  buildCursorMeta,
+  buildPaginationMeta,
+  buildCursorPage,
+  buildPaginationLinks,
+  decodeCursor,
+  encodeCursor,
+  parseCursorQuery,
+  parseOffsetQuery,
+} from "./pagination";
+export { ApiError, defineErrors, isApiError, isProblemDetails } from "./api-error";
+export { parseInput, parseJson, parseQuery, zodIssuesToFieldErrors } from "./validation";
+export { forRequest, toErrorResponse, withErrorHandling } from "./handler";
+export { CORRELATION_ID_HEADER, getCorrelationId } from "./headers";
 
 export type {
   ApiSuccessResponse,
+  ApiPaginatedResponse,
+  OffsetPaginatedResponse,
+  CursorPaginatedResponse,
+  CommonOptions,
+  HeadersInput,
   ApiErrorResponse,
   ApiSuccessMeta,
   ApiLinks,
@@ -34,6 +56,17 @@ export type {
   SuccessOptions,
   ErrorOptions,
 } from "./types";
+export type { ApiErrorInit, ErrorDefinition, ErrorCatalogue } from "./api-error";
+export type {
+  CursorPage,
+  CursorPageOptions,
+  CursorQuery,
+  CursorQueryOptions,
+  OffsetQuery,
+  PageQueryOptions,
+} from "./pagination";
+export type { SchemaLike, ValidationIssueLike, ValidationOptions } from "./validation";
+export type { ErrorHandlingOptions, RequestResponder, ToErrorResponseOptions } from "./handler";
 
 /**
  * Namespace-style API for those who prefer `ApiResponse.ok(...)` over
@@ -60,6 +93,9 @@ export const ApiResponse = {
   unprocessable,
   tooManyRequests,
   internalServerError,
+  methodNotAllowed,
+  unsupportedMediaType,
+  serviceUnavailable,
 } as const;
 
 // re-export for convenience inside the namespace object
@@ -74,6 +110,9 @@ import {
   unprocessable,
   tooManyRequests,
   internalServerError,
+  methodNotAllowed,
+  unsupportedMediaType,
+  serviceUnavailable,
 } from "./errors";
 
 export const VERSION = "0.1.0";

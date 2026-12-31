@@ -355,14 +355,23 @@ pnpm add @nx-safe-suite/audit-log
   <p class="lead">Typed helpers that produce consistent JSON envelopes. Success responses follow the <code>{ data, meta, links? }</code> shape. Error responses follow RFC 9457 with a custom <code>code</code> field for machine-readable business errors.</p>
 
   <h2>Quick start</h2>
-  <pre><code><span class="kw">import</span> { ok, notFound } <span class="kw">from</span> <span class="st">"@nx-safe-suite/api-response"</span>;
+  <pre><code><span class="kw">import</span> { forRequest, parseInput, withErrorHandling } <span class="kw">from</span> <span class="st">"@nx-safe-suite/api-response"</span>;
 
-<span class="kw">export async function</span> <span class="fn">GET</span>(_req, { params }) {
-  <span class="kw">const</span> user = <span class="kw">await</span> db.user.<span class="fn">findUnique</span>({ where: { id: params.id } });
-  <span class="kw">if</span> (!user) <span class="kw">return</span> <span class="fn">notFound</span>({ code: <span class="st">"USER_NOT_FOUND"</span> });
-  <span class="kw">return</span> <span class="fn">ok</span>(user, { links: { self: <span class="st">`/api/users/${user.id}`</span> } });
-}
+<span class="kw">export</span> <span class="kw">const</span> GET = <span class="fn">withErrorHandling</span>(<span class="kw">async</span> (req, { params }) =&gt; {
+  <span class="kw">const</span> api = <span class="fn">forRequest</span>(req);
+  <span class="kw">const</span> { id } = <span class="kw">await</span> <span class="fn">parseInput</span>(ParamsSchema, <span class="kw">await</span> params, <span class="st">"params"</span>);
+  <span class="kw">const</span> user = <span class="kw">await</span> db.user.<span class="fn">findUnique</span>({ where: { id } });
+  <span class="kw">if</span> (!user) <span class="kw">return</span> api.<span class="fn">notFound</span>({ code: <span class="st">"USER_NOT_FOUND"</span> });
+  <span class="kw">return</span> api.<span class="fn">ok</span>(user);
+});
 </code><span class="pre-label">app/api/users/[id]/route.ts</span></pre>
+  <p><code>withErrorHandling</code> turns thrown errors into problem responses. <code>forRequest</code> adds the correlation ID and, for errors, the request path. Both are optional: every helper also works on its own.</p>
+
+  <h2>Correlation ID</h2>
+  <p>Taken from the request's <code>X-Correlation-Id</code> or <code>X-Request-Id</code>, or generated. Sent back in the <code>X-Correlation-Id</code> header and in the JSON body.</p>
+
+  <h2>Headers</h2>
+  <p><code>headers</code> accepts an object, a <code>Headers</code> instance or a list of pairs. Your values replace the defaults whatever their case. Use <code>linkHeader: true</code> to also send <code>links</code> as a <code>Link</code> header.</p>
 </section>
 
 <!-- API-SUCCESS -->
@@ -411,10 +420,13 @@ pnpm add @nx-safe-suite/audit-log
       <tr><td>forbidden(opts?)</td><td>403</td><td></td></tr>
       <tr><td>notFound(opts?)</td><td>404</td><td></td></tr>
       <tr><td>conflict(opts?)</td><td>409</td><td></td></tr>
+      <tr><td>methodNotAllowed(allow, opts?)</td><td>405</td><td>Sets <code>Allow</code>.</td></tr>
+      <tr><td>unsupportedMediaType(opts?)</td><td>415</td><td></td></tr>
       <tr><td>unprocessable(opts?)</td><td>422</td><td>Accepts <code>errors</code> for field-level detail.</td></tr>
-      <tr><td>tooManyRequests(opts?)</td><td>429</td><td>Accepts <code>retryAfter</code> in seconds.</td></tr>
+      <tr><td>tooManyRequests(opts?)</td><td>429</td><td>Accepts <code>retryAfter</code>, in seconds or as a date.</td></tr>
       <tr><td>internalServerError(opts?)</td><td>500</td><td>Sanitises detail by default.</td></tr>
-      <tr><td>error(status, opts?)</td><td>any</td><td>Generic builder.</td></tr>
+      <tr><td>serviceUnavailable(opts?)</td><td>503</td><td>Accepts <code>retryAfter</code>.</td></tr>
+      <tr><td>error(status, opts?)</td><td>400–599</td><td>Generic builder.</td></tr>
     </tbody>
   </table>
   </div>
@@ -429,6 +441,34 @@ pnpm add @nx-safe-suite/audit-log
   <span class="st">"code"</span>:     <span class="st">"USER_NOT_FOUND"</span>
 }
 </code><span class="pre-label">JSON</span></pre>
+
+  <h2>Business errors</h2>
+  <p>Declare them once, so that a code always has the same status, title and type, then throw them from anywhere.</p>
+  <pre><code><span class="kw">export</span> <span class="kw">const</span> errors = <span class="fn">defineErrors</span>(
+  {
+    USER_NOT_FOUND: { status: <span class="nm">404</span>, title: <span class="st">"User not found"</span> },
+    QUOTA_EXCEEDED: { status: <span class="nm">403</span>, title: <span class="st">"Quota exceeded"</span> },
+  },
+  { typeBaseUri: <span class="st">"https://example.com/problems"</span> },
+);
+
+<span class="kw">throw</span> errors.<span class="fn">QUOTA_EXCEEDED</span>({
+  detail: <span class="st">"Your plan allows 10 projects."</span>,
+  extensions: { limit: <span class="nm">10</span> },
+  message: <span class="st">"org 42 is over quota"</span>, <span class="cm">// for logs only</span>
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Validation errors</h2>
+  <p><code>parseJson</code>, <code>parseQuery</code> and <code>parseInput</code> accept Zod 3 and Zod 4 schemas. They return typed data, or throw a 422 <code>VALIDATION_ERROR</code> listing each invalid field.</p>
+  <pre><code><span class="kw">const</span> input = <span class="kw">await</span> <span class="fn">parseJson</span>(req, UserSchema);
+<span class="cm">// errors: [{ pointer: "/body/email", message: "Invalid email address", code: "invalid_format" }]</span>
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <div class="callout warn">
+    <strong>Validating data that is not client input?</strong>
+    A <code>ZodError</code> thrown by a plain <code>schema.parse()</code> also becomes a 422. Set <code>zodErrors: false</code> in <code>withErrorHandling</code> to make it a 500 reported to <code>onError</code>.
+  </div>
 </section>
 
 <!-- API-PAGINATION -->
@@ -446,11 +486,29 @@ pnpm add @nx-safe-suite/audit-log
 });
 </code><span class="pre-label">TypeScript</span></pre>
 
-  <h2>Cursor pagination</h2>
-  <pre><code><span class="kw">return</span> <span class="fn">ok</span>(posts, {
-  pagination: { kind: <span class="st">"cursor"</span>, cursor: <span class="st">"eyJpZCI6IjEyMyJ9"</span>, hasNextPage: <span class="kw">true</span> },
-});
+  <pre><code><span class="kw">const</span> { page, limit, skip } = <span class="fn">parseOffsetQuery</span>(req, { maxLimit: <span class="nm">100</span> });
+<span class="kw">const</span> links = <span class="fn">buildPaginationLinks</span>(req, { kind: <span class="st">"offset"</span>, page, limit, total });
 </code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Cursor pagination</h2>
+  <pre><code><span class="kw">const</span> query = <span class="kw">await</span> <span class="fn">parseCursorQuery</span>(req, { schema: z.<span class="fn">object</span>({ id: z.<span class="fn">string</span>() }) });
+<span class="kw">const</span> forwards = query.direction === <span class="st">"next"</span>;
+
+<span class="kw">const</span> rows = <span class="kw">await</span> db.post.<span class="fn">findMany</span>({
+  where: query.key ? { id: { [forwards ? <span class="st">"gt"</span> : <span class="st">"lt"</span>]: query.key.id } } : {},
+  orderBy: { id: forwards ? <span class="st">"asc"</span> : <span class="st">"desc"</span> },
+  take: query.limit + <span class="nm">1</span>, <span class="cm">// the extra row tells whether there is another page</span>
+});
+
+<span class="kw">const</span> { items, pagination } = <span class="fn">buildCursorPage</span>(rows, { query, getKey: ({ id }) =&gt; ({ id }) });
+<span class="kw">return</span> <span class="fn">ok</span>(items, { pagination, links: <span class="fn">buildPaginationLinks</span>(req, pagination) });
+</code><span class="pre-label">TypeScript</span></pre>
+  <div class="callout info">
+    <strong>Cursors are encoded, not signed</strong>
+    Clients can read and forge them. The required <code>schema</code> keeps forged content out of your query; apply your access rules as usual.
+  </div>
+
+  <p>On the client, <code>CursorPaginatedResponse&lt;T&gt;</code> and <code>OffsetPaginatedResponse&lt;T&gt;</code> type the metadata.</p>
 </section>
 
 <!-- ROUTE-GUARD -->
