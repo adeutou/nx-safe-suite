@@ -46,6 +46,24 @@ export function defaultKeyFrom(req: Request): string {
   return req.headers.get("x-real-ip") ?? "unknown";
 }
 
+/**
+ * Client IP extractor for apps behind proxies that *append* to
+ * X-Forwarded-For (nginx, AWS ALB…). Entries to the left are client-supplied,
+ * so the address is read from the right: `trustedProxies` is the number of
+ * proxies you control in front of the app.
+ */
+export function clientIpKey(opts: { trustedProxies: number }): (req: Request) => string {
+  const { trustedProxies } = opts;
+  if (!Number.isInteger(trustedProxies) || trustedProxies < 1) {
+    throw new Error("clientIpKey: `trustedProxies` must be a positive integer.");
+  }
+  return (req) => {
+    const hops = (req.headers.get("x-forwarded-for") ?? "").split(",").map((ip) => ip.trim());
+    // Fewer hops than expected: the request bypassed a proxy. Don't trust it.
+    return hops[hops.length - trustedProxies] || "unknown";
+  };
+}
+
 // ---------------------------------------------------------------------------
 // In-memory LRU store
 // ---------------------------------------------------------------------------
@@ -53,7 +71,7 @@ export function defaultKeyFrom(req: Request): string {
 /**
  * Simple in-memory rate limiter using a fixed-size LRU map.
  * Suitable for single-instance deployments. For distributed / serverless
- * environments, swap it for an Upstash or Redis store.
+ * environments, use `RedisRateLimiterStore`.
  *
  * @param maxEntries Maximum number of buckets to keep in memory (default 10_000).
  */
