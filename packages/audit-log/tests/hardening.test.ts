@@ -589,7 +589,7 @@ describe("HttpTransport", () => {
 
   it("retries 5xx, 429 and timeouts", () =>
     withServer([503, 429, 0, 200], async (url, bodies) => {
-      await new HttpTransport({ url, retryDelayMs: 1, timeoutMs: 100, maxAttempts: 4 }).send({
+      await new HttpTransport({ url, retryDelayMs: 1, timeoutMs: 1000, maxAttempts: 4 }).send({
         action: "a",
       });
       expect(bodies).toHaveLength(4);

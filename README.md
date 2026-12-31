@@ -9,7 +9,7 @@
 
 ## Why
 
-Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same six things: environment validation, response shapes, access control, caching, audit logging, and observability.
+Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same seven things: environment validation, response shapes, access control, caching, audit logging, observability, and background jobs.
 
 `nx-safe-suite` is a small set of packages that solve each of those problems without locking you into a framework on top of a framework.
 
@@ -23,6 +23,7 @@ Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, 
 | [`@nx-safe-suite/server-cache`](./packages/server-cache)   | Memory and Redis cache with tenants, tags, stampede protection, Redis failure handling and metrics                                               | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/server-cache)](https://www.npmjs.com/package/@nx-safe-suite/server-cache)   |
 | [`@nx-safe-suite/audit-log`](./packages/audit-log)         | Structured audit trail with automatic masking, change history, background writes, retention and tamper detection                                 | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/audit-log)](https://www.npmjs.com/package/@nx-safe-suite/audit-log)         |
 | [`@nx-safe-suite/observability`](./packages/observability) | Structured logs, OpenTelemetry traces and metrics, correlation IDs and Sentry reporting, all linked by the same IDs                              | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/observability)](https://www.npmjs.com/package/@nx-safe-suite/observability) |
+| [`@nx-safe-suite/jobs`](./packages/jobs)                   | Background jobs on Postgres or Redis, with retries, exponential backoff, a dead-letter queue and idempotency                                     | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/jobs)](https://www.npmjs.com/package/@nx-safe-suite/jobs)                   |
 
 Install only what you need: no package depends on another. Versions are below 1.0, so a minor version can contain breaking changes. Each package lists them in its `CHANGELOG.md`.
 
@@ -31,7 +32,7 @@ Install only what you need: no package depends on another. Versions are below 1.
 ```bash
 pnpm add @nx-safe-suite/env @nx-safe-suite/api-response @nx-safe-suite/route-guard \
   @nx-safe-suite/server-cache @nx-safe-suite/audit-log \
-  @nx-safe-suite/observability @opentelemetry/api zod
+  @nx-safe-suite/observability @nx-safe-suite/jobs @opentelemetry/api zod
 ```
 
 `zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication, and `observability` needs `@opentelemetry/api`.
@@ -133,6 +134,30 @@ export const PATCH = obs.withRoute(
 );
 ```
 
+Work that can wait, such as emails, goes to a background job that is retried if it fails:
+
+```ts
+// lib/jobs.ts
+import { z } from "zod";
+import { createJobs, defineJob, PostgresJobStore } from "@nx-safe-suite/jobs";
+
+export const notifyFollowers = defineJob({
+  name: "post.notify",
+  schema: z.object({ postId: z.string() }),
+  handler: async ({ postId }) => sendPostEmails(postId),
+});
+
+export const jobs = createJobs({
+  store: new PostgresJobStore({ client: pool }),
+  jobs: [notifyFollowers],
+});
+
+// In a route
+await jobs.enqueue(notifyFollowers, { postId }, { idempotencyKey: postId });
+```
+
+The [`jobs`](./packages/jobs#running-jobs) README explains how to run them on serverless platforms and on servers.
+
 This setup keeps the cache and the rate limits in memory, which suits a single server. With several, use the Redis stores described in the [`route-guard`](./packages/route-guard#distributed-rate-limiting) and [`server-cache`](./packages/server-cache#several-servers) READMEs.
 
 ## Repository structure
@@ -147,7 +172,8 @@ nx-safe-suite/
 │   ├── route-guard/
 │   ├── server-cache/
 │   ├── audit-log/
-│   └── observability/
+│   ├── observability/
+│   └── jobs/
 ├── docs/          # Documentation site (static HTML)
 ├── apps/          # Placeholders for a future docs site and example app
 └── .changeset/    # Versioning via Changesets

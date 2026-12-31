@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>nx-safe-suite — Documentation</title>
-  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, and observability." />
+  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, observability, and background jobs." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -127,6 +127,14 @@
       <a class="nav-item" onclick="navigate('obs-telemetry')">Traces &amp; metrics</a>
       <a class="nav-item" onclick="navigate('obs-sentry')">Sentry</a>
     </div>
+    <a class="nav-item" onclick="navigate('jobs')">
+      <span class="nav-dot" style="background: var(--pkg-jobs)"></span>
+      jobs
+    </a>
+    <div class="nav-sub" id="sub-jobs" style="display:none">
+      <a class="nav-item" onclick="navigate('jobs-failures')">Failures &amp; idempotency</a>
+      <a class="nav-item" onclick="navigate('jobs-stores')">Stores</a>
+    </div>
   </div>
 
   <div class="nav-section">
@@ -144,16 +152,16 @@
 <!-- INTRO -->
 <section class="doc-section" id="sec-intro">
   <h1>nx-safe-suite</h1>
-  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just six focused packages that compose well together.</p>
+  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just seven focused packages that compose well together.</p>
 
   <div class="stat-row">
-    <div class="stat"><span class="stat-value">6</span><span class="stat-label">packages</span></div>
-    <div class="stat"><span class="stat-value">395</span><span class="stat-label">unit tests</span></div>
+    <div class="stat"><span class="stat-value">7</span><span class="stat-label">packages</span></div>
+    <div class="stat"><span class="stat-value">503</span><span class="stat-label">unit tests</span></div>
     <div class="stat"><span class="stat-value">0</span><span class="stat-label">mandatory runtime deps</span></div>
     <div class="stat"><span class="stat-value">MIT</span><span class="stat-label">license</span></div>
   </div>
 
-  <h2>The six packages</h2>
+  <h2>The seven packages</h2>
   <div class="card-grid">
     <div class="card" onclick="navigate('env')">
       <div class="card-dot" style="background: var(--pkg-env)"></div>
@@ -184,6 +192,11 @@
       <div class="card-dot" style="background: var(--pkg-obs)"></div>
       <div class="card-name">@nx-safe-suite/<wbr>observability</div>
       <div class="card-desc">Structured logs, OpenTelemetry traces and metrics, correlation IDs, and Sentry reporting.</div>
+    </div>
+    <div class="card" onclick="navigate('jobs')">
+      <div class="card-dot" style="background: var(--pkg-jobs)"></div>
+      <div class="card-name">@nx-safe-suite/jobs</div>
+      <div class="card-desc">Background jobs on Postgres or Redis, with retries, backoff, a dead-letter queue and idempotency.</div>
     </div>
   </div>
 
@@ -216,6 +229,7 @@ pnpm add @nx-safe-suite/route-guard zod
 pnpm add @nx-safe-suite/server-cache
 pnpm add @nx-safe-suite/audit-log
 pnpm add @nx-safe-suite/observability @opentelemetry/api
+pnpm add @nx-safe-suite/jobs
 </code><span class="pre-label">Shell</span></pre>
 
   <h2>Requirements</h2>
@@ -1107,10 +1121,138 @@ obs.<span class="fn">captureException</span>(error, { tags: { provider: <span cl
   </div>
 </section>
 
+<!-- JOBS -->
+<section class="doc-section" id="sec-jobs">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-jobs);border-color:var(--pkg-jobs);background:rgba(236,72,153,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-jobs)"></span>@nx-safe-suite/jobs
+    </span>
+    <span class="pkg-version">v0.1.0</span>
+  </div>
+  <h1>Background jobs</h1>
+  <p class="lead">Move slow or fragile work out of the request. Jobs are kept in your Postgres or Redis, retried when they fail, and never lost silently.</p>
+
+  <h2>Quick start</h2>
+  <pre><code><span class="cm">// lib/jobs.ts</span>
+<span class="kw">export</span> <span class="kw">const</span> sendInvoice = <span class="fn">defineJob</span>({
+  name: <span class="st">"invoice.send"</span>,
+  schema: z.<span class="fn">object</span>({ orderId: z.<span class="fn">string</span>() }),
+  handler: <span class="kw">async</span> ({ orderId }, ctx) =&gt; {
+    <span class="kw">const</span> url = <span class="kw">await</span> ctx.<span class="fn">once</span>(<span class="st">"pdf"</span>, () =&gt; <span class="fn">uploadInvoice</span>(orderId));
+    <span class="kw">await</span> <span class="fn">sendEmail</span>({ url, idempotencyKey: ctx.id });
+  },
+});
+
+<span class="kw">export</span> <span class="kw">const</span> jobs = <span class="fn">createJobs</span>({
+  store: <span class="kw">new</span> <span class="fn">PostgresJobStore</span>({ client: pool }),
+  jobs: [sendInvoice],
+});
+
+<span class="cm">// In a Route Handler or a Server Action</span>
+<span class="kw">await</span> jobs.<span class="fn">enqueue</span>(sendInvoice, { orderId }, { idempotencyKey: orderId });
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Run jobs on serverless platforms</h2>
+  <p>Call a route from a scheduler such as Vercel Cron. It requires the header <code>Authorization: Bearer &lt;secret&gt;</code>.</p>
+  <pre><code><span class="cm">// app/api/jobs/route.ts</span>
+<span class="kw">export</span> <span class="kw">const</span> maxDuration = <span class="nm">60</span>;
+<span class="kw">export</span> <span class="kw">const</span> GET = jobs.<span class="fn">route</span>({ secret: process.env.CRON_SECRET, maxDuration: <span class="st">"45s"</span> });
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>To start a job right after the response, also call <code>after(() =&gt; jobs.drain())</code>. The scheduled route remains necessary for retries.</p>
+
+  <h2>Run jobs on a server</h2>
+  <pre><code><span class="cm">// worker.ts</span>
+<span class="kw">const</span> worker = jobs.<span class="fn">work</span>({ concurrency: <span class="nm">10</span> });
+
+process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span class="kw">async</span> () =&gt; {
+  <span class="kw">await</span> worker.<span class="fn">stop</span>(); <span class="cm">// waits for the running jobs</span>
+  process.<span class="fn">exit</span>(<span class="nm">0</span>);
+});
+</code><span class="pre-label">TypeScript</span></pre>
+</section>
+
+<!-- JOBS-FAILURES -->
+<section class="doc-section" id="sec-jobs-failures">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-jobs);border-color:var(--pkg-jobs);background:rgba(236,72,153,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-jobs)"></span>@nx-safe-suite/jobs
+    </span>
+  </div>
+  <h1>Failures and idempotency</h1>
+
+  <h2>Retries and backoff</h2>
+  <p>A job is tried 5 times by default. The wait doubles after each failure, from 5 seconds to at most 1 hour, with some randomness.</p>
+  <pre><code><span class="fn">defineJob</span>({
+  name: <span class="st">"crm.sync"</span>,
+  maxAttempts: <span class="nm">8</span>,
+  backoff: { initial: <span class="st">"30s"</span>, factor: <span class="nm">3</span>, max: <span class="st">"6h"</span> },
+  timeout: <span class="st">"2m"</span>,
+  handler: <span class="kw">async</span> () =&gt; {
+    <span class="cm">// throw new RetryLaterError("Rate limited", "60s"); to choose the wait</span>
+    <span class="cm">// throw new PermanentError("Rejected");             to give up at once</span>
+  },
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Dead-letter queue</h2>
+  <p>Jobs that failed for good are kept for 30 days with their errors.</p>
+  <pre><code><span class="kw">const</span> failed = <span class="kw">await</span> jobs.deadLetters.<span class="fn">list</span>({ name: <span class="st">"invoice.send"</span> });
+<span class="kw">await</span> jobs.deadLetters.<span class="fn">retry</span>(failed[<span class="nm">0</span>].id);
+<span class="kw">await</span> jobs.deadLetters.<span class="fn">retryAll</span>({ name: <span class="st">"invoice.send"</span> }); <span class="cm">// once the bug is fixed</span>
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Idempotency</h2>
+  <ul>
+    <li><code>idempotencyKey</code>: the same job is not added twice, e.g. after a double click.</li>
+    <li><code>ctx.once(key, fn)</code>: a finished step is not repeated by later attempts.</li>
+    <li><code>ctx.id</code>: the same for all attempts, to send to services that detect repetitions.</li>
+  </ul>
+
+  <div class="callout warn">
+    <strong>Jobs run at least once</strong>
+    If a process is killed after a job did its work but before this was recorded, the job runs again. Make handlers safe to repeat.
+  </div>
+</section>
+
+<!-- JOBS-STORES -->
+<section class="doc-section" id="sec-jobs-stores">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-jobs);border-color:var(--pkg-jobs);background:rgba(236,72,153,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-jobs)"></span>@nx-safe-suite/jobs
+    </span>
+  </div>
+  <h1>Stores</h1>
+
+  <h2>Postgres</h2>
+  <p>Add the SQL returned by <code>postgresSchema()</code> to your migrations. A <code>pg</code> pool can be used directly, and Prisma through <code>fromPrisma</code>. Jobs can be added in the same transaction as your data:</p>
+  <pre><code><span class="kw">await</span> prisma.$<span class="fn">transaction</span>(<span class="kw">async</span> (tx) =&gt; {
+  <span class="kw">const</span> order = <span class="kw">await</span> tx.order.<span class="fn">create</span>({ data });
+  <span class="kw">await</span> jobs.<span class="fn">enqueue</span>(sendInvoice, { orderId: order.id }, { tx: <span class="fn">fromPrisma</span>(tx) });
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Redis</h2>
+  <pre><code><span class="kw">new</span> <span class="fn">RedisJobStore</span>({ client: <span class="fn">fromIoredis</span>(redis) }); <span class="cm">// or fromNodeRedis, or an Upstash client</span>
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <div class="callout warn">
+    <strong>Configure Redis to keep its data</strong>
+    Enable persistence and set <code>maxmemory-policy</code> to <code>noeviction</code>, otherwise jobs can be lost. If that is not acceptable, prefer Postgres.
+  </div>
+
+  <h2>Memory</h2>
+  <p><code>MemoryJobStore</code> is for development and tests. <code>jobs.drain()</code> runs what is due and returns, so tests need no waiting.</p>
+</section>
+
 <!-- CHANGELOG -->
 <section class="doc-section" id="sec-changelog">
   <h1>Changelog</h1>
   <p class="lead">All notable changes to the packages in this monorepo.</p>
+
+  <h2>jobs 0.1.0</h2>
+
+  <h3>@nx-safe-suite/jobs</h3>
+  <p>Initial release. <code>createJobs</code> and <code>defineJob</code> with retries, exponential backoff, a dead-letter queue, idempotency keys and saved steps, on Postgres, Redis or memory.</p>
 
   <h2>observability 0.1.0</h2>
 
@@ -1168,6 +1310,10 @@ obs.<span class="fn">captureException</span>(error, { tags: { provider: <span cl
     <button class="mobile-nav-btn" data-key="observability" onclick="navigate('observability')">
       <div class="dot" style="background:var(--pkg-obs)"></div>
       obs
+    </button>
+    <button class="mobile-nav-btn" data-key="jobs" onclick="navigate('jobs')">
+      <div class="dot" style="background:var(--pkg-jobs)"></div>
+      jobs
     </button>
     <button class="mobile-nav-btn" data-key="changelog" onclick="navigate('changelog')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>

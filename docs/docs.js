@@ -30,6 +30,9 @@ const SECTIONS = {
   'observability':     'sec-observability',
   'obs-telemetry':     'sec-obs-telemetry',
   'obs-sentry':        'sec-obs-sentry',
+  'jobs':              'sec-jobs',
+  'jobs-failures':     'sec-jobs-failures',
+  'jobs-stores':       'sec-jobs-stores',
   'changelog':         'sec-changelog',
 };
 
@@ -57,9 +60,12 @@ const SUBS = {
   'observability':    'sub-obs',
   'obs-telemetry':    'sub-obs',
   'obs-sentry':       'sub-obs',
+  'jobs':             'sub-jobs',
+  'jobs-failures':    'sub-jobs',
+  'jobs-stores':      'sub-jobs',
 };
 
-const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs'];
+const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs', 'sub-jobs'];
 
 let current = 'intro';
 
