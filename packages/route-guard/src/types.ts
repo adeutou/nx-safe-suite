@@ -21,8 +21,53 @@ export interface GuardUser {
   id: string;
   /** Roles used for RBAC checks. */
   roles: string[];
+  /** Granular permissions granted directly to the user, e.g. "posts:write". */
+  permissions?: string[];
   /** Raw JWT payload — available when using JWT mode. */
   [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Permissions
+// ---------------------------------------------------------------------------
+
+/** A `resource:action` pair. Grants (not requirements) may use `*`. */
+export type Permission = `${string}:${string}`;
+
+/** An array requires every permission; use `any` to require at least one. */
+export type PermissionRequirement =
+  | Permission[]
+  | { all: Permission[]; any?: Permission[] }
+  | { all?: Permission[]; any: Permission[] };
+
+// ---------------------------------------------------------------------------
+// Attribute-based rules and concurrency
+// ---------------------------------------------------------------------------
+
+/**
+ * Attribute-based rule. Runs after validation, so it can safely compare the
+ * user with validated input. Access is granted only if it returns `true`.
+ */
+export type Policy<TContext> = (context: TContext) => boolean | Promise<boolean>;
+
+/** Mutual-exclusion lock backend. */
+export interface LockStore {
+  /** Atomically take the lock; resolves to false if someone else holds it. */
+  acquire(key: string, token: string, ttlMs: number): Promise<boolean>;
+  /** Release the lock only if `token` still owns it. */
+  release(key: string, token: string): Promise<void>;
+}
+
+export interface ConcurrencyOptions<TContext> {
+  /** What must not run twice at once, e.g. `({ params }) => \`order:${params.id}\``. */
+  key: (context: TContext) => string | Promise<string>;
+  /**
+   * Safety expiry in case the process dies. Must exceed the handler's longest
+   * run: past it, another request may enter. Defaults to "30s".
+   */
+  ttl?: number | string;
+  /** Overrides the global `lockStore`. */
+  store?: LockStore;
 }
 
 // ---------------------------------------------------------------------------
@@ -52,7 +97,7 @@ export interface RateLimiterStore {
 // ---------------------------------------------------------------------------
 
 export interface JwtOptions {
-  /** JWT secret (HS256) or public key (RS256/ES256). */
+  /** JWT secret (HS*), or public key (RS256/ES256…) as a PEM/SPKI string. */
   secret: string | Uint8Array;
   /** Expected algorithm. Defaults to "HS256". */
   algorithm?: string;
@@ -72,11 +117,23 @@ export interface RateLimitOptions {
   window: number | string;
   /**
    * How to derive the rate-limit key from a request.
-   * Defaults to the client IP (x-forwarded-for → x-real-ip → "unknown").
+   * Defaults to the client IP (x-forwarded-for → x-real-ip → "unknown"),
+   * which is only safe if your platform overwrites x-forwarded-for.
+   * Otherwise see `clientIpKey`.
    */
   keyFrom?: (req: Request) => string | Promise<string>;
-  /** Custom store — defaults to built-in LRU. */
+  /** Custom store — defaults to the global rate limit's store, then the built-in LRU. */
   store?: RateLimiterStore;
+  /**
+   * Isolates this limit's counters. By default, limits with the same `max`
+   * and `window` share a counter per client.
+   */
+  name?: string;
+  /**
+   * Let requests through when the store fails. Defaults to false: the store
+   * error propagates and the handler does not run.
+   */
+  failOpen?: boolean;
 }
 
 export interface GlobalGuardOptions {
@@ -88,6 +145,16 @@ export interface GlobalGuardOptions {
    * is called instead. Return null/undefined to signal unauthenticated.
    */
   getUserFromRequest?: (req: Request) => GuardUser | null | Promise<GuardUser | null>;
+  /** Permissions granted by each role, e.g. `{ editor: ["posts:*"] }`. */
+  rolePermissions?: Record<string, Permission[]>;
+  /** Lock backend for `concurrency`. Defaults to in-memory (single instance). */
+  lockStore?: LockStore;
+  /**
+   * Provides the incoming headers to Server Actions — pass `headers` from
+   * "next/headers". Without it, actions see no headers, so JWT auth is always
+   * rejected and IP-based rate limits share one bucket.
+   */
+  actionHeaders?: () => HeadersInit | Promise<HeadersInit>;
   /** Default rate-limit applied to every guarded route. */
   rateLimit?: RateLimitOptions;
   /**
@@ -106,10 +173,7 @@ export interface GlobalGuardOptions {
   /**
    * Called when schema validation fails (422).
    */
-  onValidationError?: (
-    errors: ValidationIssue[],
-    req: Request,
-  ) => Response | Promise<Response>;
+  onValidationError?: (errors: ValidationIssue[], req: Request) => Response | Promise<Response>;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,20 +185,35 @@ export interface ValidationIssue {
   message: string;
 }
 
-export interface RouteGuardOptions<
-  TBody extends ZodTypeAny = ZodTypeAny,
-  TQuery extends ZodTypeAny = ZodTypeAny,
-  TParams extends ZodTypeAny = ZodTypeAny,
-> {
+/** Options shared by Route Handlers and Server Actions. */
+export interface AccessOptions<TContext> {
   /**
    * Required roles. Pass an array of strings (any match grants access),
    * or a function for dynamic/attribute-based checks.
    */
   roles?: string[] | ((user: GuardUser) => boolean | Promise<boolean>);
-  /** Whether authentication is required. Defaults to true. */
+  /** Required granular permissions. An array requires all of them. */
+  permissions?: PermissionRequirement;
+  /** Attribute-based rule(s); every one must return true. */
+  policy?: Policy<TContext> | Policy<TContext>[];
+  /** Reject (409) executions that overlap on the same key. */
+  concurrency?: ConcurrencyOptions<TContext>;
+  /**
+   * Whether authentication is required. Defaults to true. Cannot be false
+   * together with `roles`, `permissions` or `policy`.
+   */
   auth?: boolean;
   /** Route-level rate limit — overrides the global default. */
   rateLimit?: RateLimitOptions | false;
+}
+
+export interface RouteGuardOptions<
+  TBody extends ZodTypeAny = ZodTypeAny,
+  TQuery extends ZodTypeAny = ZodTypeAny,
+  TParams extends ZodTypeAny = ZodTypeAny,
+> extends AccessOptions<
+  GuardContext<z.infer<TBody>, z.infer<TQuery>, z.infer<TParams>> & { req: Request }
+> {
   /** Zod schema to validate the request body. */
   body?: TBody;
   /** Zod schema to validate the query string. */
@@ -142,6 +221,16 @@ export interface RouteGuardOptions<
   /** Zod schema to validate route params. */
   params?: TParams;
 }
+
+/** Context received by a Server Action and its rules. */
+export interface ActionContext<TInput = unknown> {
+  user: GuardUser;
+  input: TInput;
+}
+
+export interface ActionGuardOptions<TInput = unknown> extends AccessOptions<
+  ActionContext<TInput> & { req: Request }
+> {}
 
 // ---------------------------------------------------------------------------
 // Handler context
@@ -151,11 +240,7 @@ export interface RouteGuardOptions<
  * The context object injected into guarded handlers.
  * `user` is only present when `auth: true` (the default).
  */
-export interface GuardContext<
-  TBody = unknown,
-  TQuery = unknown,
-  TParams = unknown,
-> {
+export interface GuardContext<TBody = unknown, TQuery = unknown, TParams = unknown> {
   /** Authenticated user — present when auth is required. */
   user: GuardUser;
   /** Validated and typed request body. */
@@ -169,11 +254,7 @@ export interface GuardContext<
 /**
  * Guarded handler function signature (API Routes).
  */
-export type GuardedHandler<
-  TBody = unknown,
-  TQuery = unknown,
-  TParams = unknown,
-> = (
+export type GuardedHandler<TBody = unknown, TQuery = unknown, TParams = unknown> = (
   req: Request,
   ctx: GuardContext<TBody, TQuery, TParams>,
   nextParams?: unknown,

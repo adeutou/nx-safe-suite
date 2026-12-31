@@ -442,7 +442,7 @@ pnpm add @nx-safe-suite/audit-log
     <span class="pkg-version">v0.1.0</span>
   </div>
   <h1>Route guard</h1>
-  <p class="lead">Declarative authentication, role-based access control, rate limiting, and schema validation for Next.js API Routes and Server Actions. Configure once, apply per route.</p>
+  <p class="lead">Declarative authentication, roles and granular permissions, attribute-based policies, distributed rate limiting, concurrency locks, and schema validation for Next.js Route Handlers and Server Actions. Configure once, apply per route.</p>
 
   <h2>Quick start</h2>
   <pre><code><span class="kw">import</span> { createGuard } <span class="kw">from</span> <span class="st">"@nx-safe-suite/route-guard"</span>;
@@ -476,7 +476,10 @@ pnpm add @nx-safe-suite/audit-log
     <thead><tr><th>Option</th><th>Type</th><th>Description</th></tr></thead>
     <tbody>
       <tr><td>roles</td><td>string[] | (user) =&gt; boolean</td><td>Required roles. Any match grants access.</td></tr>
-      <tr><td>auth</td><td>boolean</td><td>Set to <code>false</code> for public routes.</td></tr>
+      <tr><td>permissions</td><td>string[] | { all, any }</td><td>Required <code>resource:action</code> permissions. An array requires all of them.</td></tr>
+      <tr><td>policy</td><td>(ctx) =&gt; boolean, or an array</td><td>Attribute-based rules, run on validated input. All must return <code>true</code>.</td></tr>
+      <tr><td>concurrency</td><td>{ key, ttl?, store? }</td><td>Rejects (409) executions that overlap on the same key.</td></tr>
+      <tr><td>auth</td><td>boolean</td><td>Set to <code>false</code> for public routes. Cannot be combined with roles, permissions or policy.</td></tr>
       <tr><td>rateLimit</td><td>RateLimitOptions | false</td><td>Route-level override. <code>false</code> disables the global default.</td></tr>
       <tr><td>body</td><td>ZodType</td><td>Schema for the request body.</td></tr>
       <tr><td>query</td><td>ZodType</td><td>Schema for the query string.</td></tr>
@@ -494,10 +497,15 @@ pnpm add @nx-safe-suite/audit-log
     </span>
   </div>
   <h1>Server Actions</h1>
-  <pre><code><span class="kw">const</span> { withAction } = <span class="fn">createGuard</span>({ jwt: { secret: env.JWT_SECRET } });
+  <pre><code><span class="kw">import</span> { headers } <span class="kw">from</span> <span class="st">"next/headers"</span>;
+
+<span class="kw">const</span> { withAction } = <span class="fn">createGuard</span>({
+  jwt: { secret: env.JWT_SECRET },
+  actionHeaders: headers, <span class="cm">// required for JWT auth in actions</span>
+});
 
 <span class="kw">export const</span> deleteUser = <span class="fn">withAction</span>(
-  { roles: [<span class="st">"admin"</span>] },
+  { roles: [<span class="st">"admin"</span>], input: z.<span class="fn">object</span>({ userId: z.<span class="fn">string</span>() }) },
   <span class="kw">async</span> ({ user, input }) =&gt; {
     <span class="kw">await</span> db.user.<span class="fn">delete</span>({ where: { id: input.userId } });
   },
@@ -505,7 +513,7 @@ pnpm add @nx-safe-suite/audit-log
 </code><span class="pre-label">actions/users.ts</span></pre>
   <div class="callout warn">
     <strong>Server Actions and errors</strong>
-    <code>withAction</code> throws a <code>GuardError</code> when auth or RBAC fails, because Server Actions cannot return a <code>Response</code>.
+    <code>withAction</code> throws a <code>GuardError</code> when a check fails, because Server Actions cannot return a <code>Response</code>. Without an <code>input</code> schema, the argument is not validated.
   </div>
 </section>
 
@@ -532,6 +540,25 @@ guard.<span class="fn">withGuard</span>(
   handler,
 );
 </code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Granular permissions</h2>
+  <pre><code><span class="kw">const</span> guard = <span class="fn">createGuard</span>({
+  jwt: { secret: env.JWT_SECRET },
+  rolePermissions: { admin: [<span class="st">"*:*"</span>], editor: [<span class="st">"posts:*"</span>] },
+});
+
+guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:write"</span>] }, handler);
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Policies (ABAC)</h2>
+  <pre><code>guard.<span class="fn">withGuard</span>(
+  {
+    params: z.<span class="fn">object</span>({ userId: z.<span class="fn">string</span>() }),
+    policy: ({ user, params }) =&gt; params.userId === user.id,
+  },
+  handler,
+);
+</code><span class="pre-label">TypeScript</span></pre>
 </section>
 
 <!-- GUARD-RATE -->
@@ -551,6 +578,20 @@ guard.<span class="fn">withGuard</span>(
   },
 });
 </code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Multiple instances: Redis</h2>
+  <p>The in-memory stores only protect one process. The Redis stores use atomic Lua scripts and work with ioredis, node-redis (<code>fromNodeRedis</code>) and Upstash (pass the client directly).</p>
+  <pre><code><span class="kw">const</span> redis = <span class="fn">fromIoredis</span>(<span class="kw">new</span> <span class="fn">Redis</span>(env.REDIS_URL));
+
+<span class="kw">const</span> guard = <span class="fn">createGuard</span>({
+  rateLimit: { max: <span class="nm">60</span>, window: <span class="st">"1m"</span>, store: <span class="kw">new</span> <span class="fn">RedisRateLimiterStore</span>(redis) },
+  lockStore: <span class="kw">new</span> <span class="fn">RedisLockStore</span>(redis), <span class="cm">// used by the concurrency option</span>
+});
+</code><span class="pre-label">TypeScript</span></pre>
+  <div class="callout warn">
+    <strong>Behind a proxy that appends to X-Forwarded-For</strong>
+    Clients can forge the first address. Use <code>keyFrom: clientIpKey({ trustedProxies: 1 })</code>.
+  </div>
 </section>
 
 <!-- SERVER-CACHE -->

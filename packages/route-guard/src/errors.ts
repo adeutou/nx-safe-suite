@@ -40,6 +40,14 @@ export class RateLimitError extends GuardError {
   }
 }
 
+/** Another execution already holds the lock for the same concurrency key. */
+export class ConflictError extends GuardError {
+  constructor(message = "Another request for this resource is already in progress.") {
+    super(message, 409, "CONCURRENT_REQUEST");
+    this.name = "ConflictError";
+  }
+}
+
 export class ValidationError extends GuardError {
   public readonly issues: { pointer: string; message: string }[];
 

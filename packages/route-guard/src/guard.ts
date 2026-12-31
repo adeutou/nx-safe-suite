@@ -1,5 +1,6 @@
-import { ZodError, type ZodTypeAny, z } from "zod";
+import { type ZodTypeAny, z } from "zod";
 import {
+  ConflictError,
   ForbiddenError,
   GuardError,
   RateLimitError,
@@ -7,9 +8,18 @@ import {
   ValidationError,
 } from "./errors";
 import { extractBearerToken, verifyJwt } from "./jwt";
+import { getDefaultLockStore } from "./lock";
 import { defaultKeyFrom, getDefaultStore, parseWindow } from "./rate-limit";
-import { checkRoles } from "./rbac";
+import {
+  assertPermissionRequirement,
+  assertRolePermissions,
+  checkPermissions,
+  checkRoles,
+} from "./rbac";
 import type {
+  AccessOptions,
+  ActionContext,
+  ActionGuardOptions,
   GlobalGuardOptions,
   GuardContext,
   GuardUser,
@@ -22,59 +32,76 @@ import type {
 // api-response since the consumer may or may not use that package)
 // ---------------------------------------------------------------------------
 
-function problemJson(status: number, title: string, detail?: string, extra?: object): Response {
+function problemJson(
+  status: number,
+  title: string,
+  detail?: string,
+  extra?: object,
+  headers?: Record<string, string>,
+): Response {
   return new Response(
     JSON.stringify({ type: "about:blank", title, status, ...(detail ? { detail } : {}), ...extra }),
-    { status, headers: { "Content-Type": "application/problem+json" } },
+    { status, headers: { "Content-Type": "application/problem+json", ...headers } },
   );
 }
 
-function defaultUnauthorized(reason: string): Response {
-  return problemJson(401, "Unauthorized", reason);
-}
-
-function defaultForbidden(reason: string): Response {
-  return problemJson(403, "Forbidden", reason);
-}
-
-function defaultRateLimited(resetAt: number): Response {
-  const retryAfter = Math.ceil((resetAt - Date.now()) / 1000);
-  return new Response(
-    JSON.stringify({ type: "about:blank", title: "Too Many Requests", status: 429 }),
-    {
-      status: 429,
-      headers: {
-        "Content-Type": "application/problem+json",
-        "Retry-After": String(retryAfter),
-      },
-    },
-  );
-}
-
-function defaultValidationError(issues: ValidationIssue[]): Response {
-  return problemJson(422, "Unprocessable Entity", "Request validation failed.", {
-    errors: issues,
-  });
-}
+const TITLES: Record<number, string> = {
+  400: "Bad Request",
+  409: "Conflict",
+  415: "Unsupported Media Type",
+};
 
 // ---------------------------------------------------------------------------
-// Schema validation helper
+// Input parsing and validation
 // ---------------------------------------------------------------------------
 
-async function validateSchema<T extends ZodTypeAny>(
-  schema: T,
+async function collectIssues(
+  schema: ZodTypeAny | undefined,
   data: unknown,
   prefix: string,
-): Promise<{ ok: true; data: z.infer<T> } | { ok: false; issues: ValidationIssue[] }> {
+  issues: ValidationIssue[],
+): Promise<unknown> {
+  if (!schema) return data;
   const result = await schema.safeParseAsync(data);
-  if (result.success) return { ok: true, data: result.data };
+  if (result.success) return result.data;
 
-  const issues: ValidationIssue[] = (result.error as ZodError).issues.map((e) => ({
-    pointer: `/${prefix}/${e.path.join("/")}`,
-    message: e.message,
-  }));
+  for (const issue of result.error.issues) {
+    issues.push({ pointer: `/${[prefix, ...issue.path].join("/")}`, message: issue.message });
+  }
+  return undefined;
+}
 
-  return { ok: false, issues };
+/**
+ * Repeated keys become arrays, so `?id=1&id=2` can't slip one value past a
+ * scalar schema while another layer reads the other one.
+ */
+function entriesToObject<T>(entries: Iterable<[string, T]>): Record<string, T | T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const [key, value] of entries) {
+    const values = grouped.get(key);
+    if (values) values.push(value);
+    else grouped.set(key, [value]);
+  }
+  return Object.fromEntries(
+    Array.from(grouped, ([key, values]) => [key, values.length === 1 ? values[0]! : values]),
+  );
+}
+
+async function readJsonBody(req: Request): Promise<unknown> {
+  if (req.method === "GET" || req.method === "HEAD") return undefined;
+
+  const contentType = req.headers.get("content-type");
+  if (!contentType) return undefined; // the schema decides whether a body is optional
+
+  const mediaType = contentType.split(";")[0]!.trim().toLowerCase();
+  if (mediaType !== "application/json" && !/^application\/[\w.-]+\+json$/.test(mediaType)) {
+    throw new GuardError("Request body must be JSON.", 415, "UNSUPPORTED_MEDIA_TYPE");
+  }
+  try {
+    return await req.json();
+  } catch {
+    throw new GuardError("Request body is not valid JSON.", 400, "BAD_REQUEST");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -89,10 +116,11 @@ async function validateSchema<T extends ZodTypeAny>(
  * const guard = createGuard({
  *   jwt: { secret: env.JWT_SECRET },
  *   rateLimit: { max: 100, window: "1m" },
+ *   rolePermissions: { editor: ["posts:*"] },
  * });
  *
  * export const POST = guard.withGuard(
- *   { roles: ["admin"], body: z.object({ name: z.string() }) },
+ *   { permissions: ["posts:create"], body: z.object({ name: z.string() }) },
  *   async (req, { user, body }) => {
  *     return Response.json({ created: body.name, by: user.id });
  *   },
@@ -100,140 +128,146 @@ async function validateSchema<T extends ZodTypeAny>(
  * ```
  */
 export function createGuard(globalOpts: GlobalGuardOptions = {}) {
+  if (globalOpts.rolePermissions) assertRolePermissions(globalOpts.rolePermissions);
+
+  /** Fail when the route is defined rather than silently skip a check. */
+  function assertAccessOptions(opts: AccessOptions<never>): void {
+    if (opts.auth === false && (opts.roles || opts.permissions || opts.policy)) {
+      throw new Error(
+        "route-guard: `roles`, `permissions` and `policy` require authentication; " +
+          "remove `auth: false`.",
+      );
+    }
+    if (opts.permissions) assertPermissionRequirement(opts.permissions);
+  }
+
+  async function enforceRateLimit(req: Request, opts: AccessOptions<never>): Promise<void> {
+    if (opts.rateLimit === false) return;
+    const limit = opts.rateLimit ?? globalOpts.rateLimit;
+    if (!limit) return;
+
+    const store = limit.store ?? globalOpts.rateLimit?.store ?? getDefaultStore();
+    const windowMs = parseWindow(limit.window);
+    const keyFn = limit.keyFrom ?? globalOpts.rateLimit?.keyFrom ?? defaultKeyFrom;
+    // Scoped, so that a strict limit and a lax one never share a counter.
+    const scope = limit.name ?? `${limit.max}/${windowMs}`;
+    const key = `${scope}:${await keyFn(req)}`;
+
+    let result;
+    try {
+      result = await store.check(key, limit.max, windowMs);
+    } catch (error) {
+      if (limit.failOpen) return;
+      throw error;
+    }
+    if (!result.allowed) throw new RateLimitError(result.resetAt, result.remaining);
+  }
+
+  async function authenticate(req: Request): Promise<GuardUser> {
+    if (globalOpts.getUserFromRequest) {
+      const user = await globalOpts.getUserFromRequest(req);
+      if (!user) throw new UnauthorizedError("Could not resolve user from request.");
+      return user;
+    }
+    if (globalOpts.jwt) {
+      const token = extractBearerToken(req);
+      if (!token) throw new UnauthorizedError("Missing Bearer token.");
+      return verifyJwt(token, globalOpts.jwt);
+    }
+    throw new Error(
+      "createGuard: auth is required but neither `jwt` nor `getUserFromRequest` is configured.",
+    );
+  }
+
   // ---------------------------------------------------------------------------
-  // Core pipeline — shared between withGuard and withAction
+  // Core pipeline — shared between withGuard and withAction.
+  // Cheap checks come first: input is only read once the caller is authorized.
+  // Throws a GuardError as soon as a step denies access.
   // ---------------------------------------------------------------------------
-  async function runPipeline<
-    TBody extends ZodTypeAny,
-    TQuery extends ZodTypeAny,
-    TParams extends ZodTypeAny,
-  >(
+  async function authorize<TContext extends { user: GuardUser }>(
     req: Request,
-    routeOpts: RouteGuardOptions<TBody, TQuery, TParams>,
-    rawBody: unknown,
-    rawQuery: unknown,
-    rawParams: unknown,
-  ): Promise<
-    | { ok: true; ctx: GuardContext<z.infer<TBody>, z.infer<TQuery>, z.infer<TParams>> }
-    | { ok: false; response: Response }
-  > {
-    const authRequired = routeOpts.auth !== false;
-
-    // ------------------------------------------------------------------
+    opts: AccessOptions<TContext & { req: Request }>,
+    loadContext: (user: GuardUser) => Promise<TContext>,
+  ): Promise<{ ctx: TContext; release: () => Promise<void> }> {
     // 1. Rate limiting
-    // ------------------------------------------------------------------
-    const rlOpts = routeOpts.rateLimit !== false
-      ? (routeOpts.rateLimit ?? globalOpts.rateLimit)
-      : undefined;
+    await enforceRateLimit(req, opts);
 
-    if (rlOpts) {
-      const store = rlOpts.store ?? getDefaultStore();
-      const windowMs = parseWindow(rlOpts.window);
-      const keyFn = rlOpts.keyFrom ?? globalOpts.rateLimit?.keyFrom ?? defaultKeyFrom;
-      const key = await keyFn(req);
-      const result = await store.check(key, rlOpts.max, windowMs);
-
-      if (!result.allowed) {
-        const response = globalOpts.onRateLimited
-          ? await globalOpts.onRateLimited(result, req)
-          : defaultRateLimited(result.resetAt);
-        return { ok: false, response };
-      }
-    }
-
-    // ------------------------------------------------------------------
     // 2. Authentication
-    // ------------------------------------------------------------------
-    let user: GuardUser | null = null;
+    const user = opts.auth === false ? null : await authenticate(req);
 
-    if (authRequired) {
-      try {
-        if (globalOpts.getUserFromRequest) {
-          user = await globalOpts.getUserFromRequest(req);
-          if (!user) throw new UnauthorizedError("Could not resolve user from request.");
-        } else if (globalOpts.jwt) {
-          const token = extractBearerToken(req);
-          if (!token) throw new UnauthorizedError("Missing Bearer token.");
-          user = await verifyJwt(token, globalOpts.jwt);
-        } else {
-          throw new Error(
-            "createGuard: auth is required but neither `jwt` nor `getUserFromRequest` is configured.",
-          );
-        }
-      } catch (error) {
-        if (error instanceof UnauthorizedError) {
-          const response = globalOpts.onUnauthorized
-            ? await globalOpts.onUnauthorized(error.message, req)
-            : defaultUnauthorized(error.message);
-          return { ok: false, response };
-        }
-        throw error;
+    // 3. Roles and permissions
+    if (user) {
+      if (opts.roles) await checkRoles(user, opts.roles);
+      if (opts.permissions) checkPermissions(user, opts.permissions, globalOpts.rolePermissions);
+    }
+
+    // 4. Input validation
+    const ctx = await loadContext(user as GuardUser);
+    const ruleCtx = { ...ctx, req };
+
+    // 5. Attribute-based rules
+    const policies = opts.policy ? [opts.policy].flat() : [];
+    for (const policy of policies) {
+      if ((await policy(ruleCtx)) !== true) {
+        throw new ForbiddenError(`User "${ctx.user.id}" was denied by a policy.`);
       }
     }
 
-    // ------------------------------------------------------------------
-    // 3. Authorization (RBAC)
-    // ------------------------------------------------------------------
-    if (routeOpts.roles && user) {
-      try {
-        await checkRoles(user, routeOpts.roles);
-      } catch (error) {
-        if (error instanceof ForbiddenError) {
-          const response = globalOpts.onForbidden
-            ? await globalOpts.onForbidden(error.message, req)
-            : defaultForbidden(error.message);
-          return { ok: false, response };
-        }
-        throw error;
-      }
-    }
+    // 6. Concurrency lock
+    if (!opts.concurrency) return { ctx, release: async () => {} };
 
-    // ------------------------------------------------------------------
-    // 4. Schema validation
-    // ------------------------------------------------------------------
-    const allIssues: ValidationIssue[] = [];
-    let validatedBody: z.infer<TBody> = rawBody as z.infer<TBody>;
-    let validatedQuery: z.infer<TQuery> = rawQuery as z.infer<TQuery>;
-    let validatedParams: z.infer<TParams> = rawParams as z.infer<TParams>;
-
-    if (routeOpts.body) {
-      const result = await validateSchema(routeOpts.body, rawBody, "body");
-      if (result.ok) validatedBody = result.data;
-      else allIssues.push(...result.issues);
-    }
-
-    if (routeOpts.query) {
-      const result = await validateSchema(routeOpts.query, rawQuery, "query");
-      if (result.ok) validatedQuery = result.data;
-      else allIssues.push(...result.issues);
-    }
-
-    if (routeOpts.params) {
-      const result = await validateSchema(routeOpts.params, rawParams, "params");
-      if (result.ok) validatedParams = result.data;
-      else allIssues.push(...result.issues);
-    }
-
-    if (allIssues.length > 0) {
-      const response = globalOpts.onValidationError
-        ? await globalOpts.onValidationError(allIssues, req)
-        : defaultValidationError(allIssues);
-      return { ok: false, response };
-    }
+    const store = opts.concurrency.store ?? globalOpts.lockStore ?? getDefaultLockStore();
+    const key = await opts.concurrency.key(ruleCtx);
+    const token = crypto.randomUUID();
+    const ttlMs = parseWindow(opts.concurrency.ttl ?? "30s");
+    if (!(await store.acquire(key, token, ttlMs))) throw new ConflictError();
 
     return {
-      ok: true,
-      ctx: {
-        user: user as GuardUser,
-        body: validatedBody,
-        query: validatedQuery,
-        params: validatedParams,
+      ctx,
+      release: async () => {
+        try {
+          await store.release(key, token);
+        } catch {
+          // The work is done: don't turn its result into an error. The TTL frees the lock.
+        }
       },
     };
   }
 
+  async function toResponse(error: GuardError, req: Request): Promise<Response> {
+    if (error instanceof RateLimitError) {
+      const { resetAt, remaining } = error;
+      if (globalOpts.onRateLimited) {
+        return globalOpts.onRateLimited({ allowed: false, remaining, resetAt }, req);
+      }
+      const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+      return problemJson(429, "Too Many Requests", undefined, undefined, {
+        "Retry-After": String(retryAfter),
+      });
+    }
+    if (error instanceof UnauthorizedError) {
+      return globalOpts.onUnauthorized
+        ? globalOpts.onUnauthorized(error.message, req)
+        : problemJson(401, "Unauthorized", error.message);
+    }
+    if (error instanceof ForbiddenError) {
+      // The precise reason (user id, required roles) is for the hook, not the client.
+      return globalOpts.onForbidden
+        ? globalOpts.onForbidden(error.message, req)
+        : problemJson(403, "Forbidden", "Insufficient permissions.");
+    }
+    if (error instanceof ValidationError) {
+      return globalOpts.onValidationError
+        ? globalOpts.onValidationError(error.issues, req)
+        : problemJson(422, "Unprocessable Entity", error.message, { errors: error.issues });
+    }
+    return problemJson(error.statusCode, TITLES[error.statusCode] ?? error.name, error.message, {
+      code: error.code,
+    });
+  }
+
   // ---------------------------------------------------------------------------
-  // withGuard — wraps Next.js API Route handlers
+  // withGuard — wraps Next.js Route Handlers
   // ---------------------------------------------------------------------------
   function withGuard<
     TBody extends ZodTypeAny = ZodTypeAny,
@@ -247,45 +281,51 @@ export function createGuard(globalOpts: GlobalGuardOptions = {}) {
       nextParams?: unknown,
     ) => Response | Promise<Response>,
   ) {
-    return async function guardedRoute(
+    type Context = GuardContext<z.infer<TBody>, z.infer<TQuery>, z.infer<TParams>>;
+    assertAccessOptions(routeOpts);
+
+    async function loadContext(
       req: Request,
-      nextParams?: unknown,
-    ): Promise<Response> {
+      nextParams: unknown,
+      user: GuardUser,
+    ): Promise<Context> {
+      const rawBody = routeOpts.body ? await readJsonBody(req) : undefined;
+      const rawQuery = entriesToObject(new URL(req.url).searchParams);
+      // `params` is a Promise since Next.js 15, a plain object before.
+      const rawParams =
+        nextParams && typeof nextParams === "object" && "params" in nextParams
+          ? await nextParams.params
+          : {};
+
+      const issues: ValidationIssue[] = [];
+      const body = await collectIssues(routeOpts.body, rawBody, "body", issues);
+      const query = await collectIssues(routeOpts.query, rawQuery, "query", issues);
+      const params = await collectIssues(routeOpts.params, rawParams, "params", issues);
+      if (issues.length > 0) throw new ValidationError(issues);
+
+      return { user, body, query, params } as Context;
+    }
+
+    return async function guardedRoute(req: Request, nextParams?: unknown): Promise<Response> {
+      let access;
       try {
-        // Parse body
-        let rawBody: unknown = undefined;
-        if (routeOpts.body && req.method !== "GET" && req.method !== "HEAD") {
-          const contentType = req.headers.get("content-type") ?? "";
-          if (contentType.includes("application/json")) {
-            try {
-              rawBody = await req.json();
-            } catch {
-              return problemJson(400, "Bad Request", "Request body is not valid JSON.");
-            }
-          }
-        }
+        access = await authorize<Context>(req, routeOpts, (user) =>
+          loadContext(req, nextParams, user),
+        );
+      } catch (error) {
+        if (error instanceof GuardError) return toResponse(error, req);
+        throw error;
+      }
 
-        // Parse query params
-        const url = new URL(req.url);
-        const rawQuery = Object.fromEntries(Array.from(url.searchParams));
-
-        // Route params come from Next.js — passed via nextParams
-        const rawParams =
-          nextParams && typeof nextParams === "object" && "params" in nextParams
-            ? (nextParams as { params: unknown }).params
-            : {};
-
-        const result = await runPipeline(req, routeOpts, rawBody, rawQuery, rawParams);
-        if (!result.ok) return result.response;
-
-        return await handler(req, result.ctx, nextParams);
+      try {
+        return await handler(req, access.ctx, nextParams);
       } catch (error) {
         if (error instanceof GuardError) {
-          return problemJson(error.statusCode, error.name, error.message, {
-            code: error.code,
-          });
+          return problemJson(error.statusCode, error.name, error.message, { code: error.code });
         }
         throw error;
+      } finally {
+        await access.release();
       }
     };
   }
@@ -293,28 +333,56 @@ export function createGuard(globalOpts: GlobalGuardOptions = {}) {
   // ---------------------------------------------------------------------------
   // withAction — wraps Next.js Server Actions
   // ---------------------------------------------------------------------------
+
+  /**
+   * Wraps a Server Action. With an `input` schema, the argument (an object or
+   * FormData) is validated before the action runs. Denied calls throw a typed
+   * GuardError, since actions can't return a Response.
+   */
+  function withAction<TSchema extends ZodTypeAny, TOutput = unknown>(
+    actionOpts: ActionGuardOptions<z.infer<TSchema>> & { input: TSchema },
+    action: (ctx: ActionContext<z.infer<TSchema>>) => TOutput | Promise<TOutput>,
+  ): (input: z.input<TSchema> | FormData) => Promise<TOutput>;
+  /** Without a schema, `input` is passed through **unvalidated**. */
   function withAction<TInput = unknown, TOutput = unknown>(
-    routeOpts: Omit<RouteGuardOptions, "body" | "query" | "params">,
-    action: (
-      ctx: { user: GuardUser; input: TInput },
-    ) => TOutput | Promise<TOutput>,
+    actionOpts: ActionGuardOptions<TInput> & { input?: undefined },
+    action: (ctx: ActionContext<TInput>) => TOutput | Promise<TOutput>,
+  ): (input: TInput) => Promise<TOutput>;
+  function withAction(
+    actionOpts: ActionGuardOptions<any> & { input?: ZodTypeAny },
+    action: (ctx: ActionContext<any>) => unknown,
   ) {
-    return async function guardedAction(input: TInput): Promise<TOutput> {
-      // Server Actions don't have a real Request; synthesise a minimal one
-      // so the pipeline (rate-limiting, auth, roles) can run.
-      const req = new Request("https://internal/action", { method: "POST" });
+    assertAccessOptions(actionOpts);
 
-      const result = await runPipeline(req, routeOpts, undefined, undefined, undefined);
-      if (!result.ok) {
-        // Server Actions can't return Responses — throw an error instead
-        throw new GuardError(
-          `Action blocked: ${result.response.status}`,
-          result.response.status,
-          "ACTION_BLOCKED",
-        );
+    async function loadContext(user: GuardUser, rawInput: unknown): Promise<ActionContext> {
+      if (!actionOpts.input) return { user, input: rawInput };
+
+      let data = rawInput;
+      if (rawInput instanceof FormData) {
+        // React adds internal $ACTION_* fields, which strict schemas would reject.
+        const entries = Array.from(rawInput).filter(([key]) => !key.startsWith("$ACTION_"));
+        data = entriesToObject(entries);
       }
+      const issues: ValidationIssue[] = [];
+      const input = await collectIssues(actionOpts.input, data, "input", issues);
+      if (issues.length > 0) throw new ValidationError(issues);
+      return { user, input };
+    }
 
-      return await action({ user: result.ctx.user, input });
+    return async function guardedAction(input: unknown): Promise<unknown> {
+      // Server Actions don't receive a Request; build one from the real headers
+      // so rate limiting and authentication see the actual caller.
+      const headers = new Headers(await globalOpts.actionHeaders?.());
+      const req = new Request("https://internal/action", { method: "POST", headers });
+
+      const { ctx, release } = await authorize<ActionContext<any>>(req, actionOpts, (user) =>
+        loadContext(user, input),
+      );
+      try {
+        return await action(ctx);
+      } finally {
+        await release();
+      }
     };
   }
 
