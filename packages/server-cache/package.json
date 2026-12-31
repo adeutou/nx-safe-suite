@@ -51,6 +51,10 @@
     "stale-while-revalidate"
   ],
   "devDependencies": {
+    "@upstash/redis": "^1.41.1",
+    "ioredis": "^6.2.0",
+    "ioredis-mock": "^9.0.0",
+    "redis": "^6.4.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
