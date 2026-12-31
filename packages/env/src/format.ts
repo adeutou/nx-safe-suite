@@ -1,4 +1,5 @@
 import type { EnvFieldError } from "./errors";
+import type { EnvironmentName } from "./types";
 
 /**
  * Prints a clear, readable error report to stderr listing every invalid
@@ -6,10 +7,13 @@ import type { EnvFieldError } from "./errors";
  * developer sees in their terminal or CI logs when a build fails because
  * of misconfigured env vars.
  */
-export function printEnvErrorReport(fieldErrors: EnvFieldError[]): void {
+export function printEnvErrorReport(
+  fieldErrors: EnvFieldError[],
+  environment: EnvironmentName,
+): void {
   const lines: string[] = [];
   lines.push("");
-  lines.push("❌ Invalid environment variables:");
+  lines.push(`❌ Invalid environment variables (${environment}):`);
   lines.push("");
 
   for (const { key, messages } of fieldErrors) {

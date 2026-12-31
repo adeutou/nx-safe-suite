@@ -246,13 +246,24 @@ pnpm add @nx-safe-suite/audit-log
     NEXT_PUBLIC_API_URL: z.string().<span class="fn">url</span>(),
   },
   runtimeEnv: process.env,
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  },
 });
 </code><span class="pre-label">env.ts</span></pre>
 
   <div class="callout info">
     <strong>Next.js bundling</strong>
-    Import your <code>env.ts</code> from <code>next.config.js</code> so that a misconfigured environment fails the build before any code is deployed.
+    Next.js only inlines the exact expression <code>process.env.NEXT_PUBLIC_…</code> in browser code. List every client variable in <code>clientEnv</code>, or it will be undefined in the browser.
   </div>
+
+  <h2>Safeguards</h2>
+  <ul>
+    <li>Empty values count as missing.</li>
+    <li>Browser-exposed variables that look like secrets are rejected, by name or by value.</li>
+    <li>Reading a server variable in the browser throws.</li>
+    <li>Error messages never include the variable's value.</li>
+  </ul>
 
   <h2>API Reference</h2>
   <h3>createEnv(options)</h3>
@@ -264,6 +275,12 @@ pnpm add @nx-safe-suite/audit-log
       <tr><td>client</td><td>Record&lt;string, ZodType&gt;</td><td>{}</td><td>Browser-exposed schemas. Keys must match clientPrefix.</td></tr>
       <tr><td>shared</td><td>Record&lt;string, ZodType&gt;</td><td>{}</td><td>Valid in both contexts. No prefix required.</td></tr>
       <tr><td>runtimeEnv</td><td>Record&lt;string, string | undefined&gt;</td><td>required</td><td>The values to validate. Pass <code>process.env</code>.</td></tr>
+      <tr><td>clientEnv</td><td>Record&lt;client key, string | undefined&gt;</td><td>-</td><td>Client variables written out one by one. Needed in browser code.</td></tr>
+      <tr><td>defaults</td><td>{ development?, test? }</td><td>-</td><td>Fallback values per environment. Production has none.</td></tr>
+      <tr><td>environment</td><td>"development" | "test" | "production"</td><td>NODE_ENV</td><td>Overrides the current environment.</td></tr>
+      <tr><td>emptyStringAsUndefined</td><td>boolean</td><td>true</td><td>Treat empty values as not set.</td></tr>
+      <tr><td>allowedPublicKeys</td><td>string[]</td><td>[]</td><td>Variables exempt from secret detection.</td></tr>
+      <tr><td>isServer</td><td>boolean</td><td>no window</td><td>Overrides server detection, for example under jsdom.</td></tr>
       <tr><td>clientPrefix</td><td>string</td><td>"NEXT_PUBLIC_"</td><td>Expected prefix for all client keys.</td></tr>
       <tr><td>onValidationError</td><td>"exit" | "throw"</td><td>"exit"</td><td>What happens when validation fails.</td></tr>
       <tr><td>skipValidation</td><td>boolean</td><td>false</td><td>Bypass validation entirely. Escape hatch for build stages.</td></tr>
@@ -301,11 +318,14 @@ pnpm add @nx-safe-suite/audit-log
     </span>
   </div>
   <h1>Recipes</h1>
-  <h2>Fail the build, not just the boot</h2>
-  <pre><code><span class="cm">// next.config.js</span>
-<span class="kw">import</span> <span class="st">"./env.ts"</span>;
+  <h2>Validate at build and at startup</h2>
+  <pre><code><span class="kw">import</span> <span class="st">"./env"</span>;
 <span class="kw">export default</span> { <span class="cm">/* your config */</span> };
-</code><span class="pre-label">next.config.js</span></pre>
+</code><span class="pre-label">next.config.ts</span></pre>
+  <pre><code><span class="kw">export async function</span> <span class="fn">register</span>() {
+  <span class="kw">await</span> <span class="kw">import</span>(<span class="st">"./env"</span>);
+}
+</code><span class="pre-label">instrumentation.ts</span></pre>
 
   <h2>Skip validation in Docker build stages</h2>
   <pre><code><span class="kw">export const</span> env = <span class="fn">createEnv</span>({

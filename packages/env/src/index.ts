@@ -12,6 +12,7 @@ export type {
   CreateEnvOptions,
   CreatedEnv,
   EnvSchemaRecord,
+  EnvironmentName,
   InferEnvSchema,
   OnValidationError,
 } from "./types";

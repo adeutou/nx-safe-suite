@@ -37,8 +37,11 @@ export const env = createEnv({
   client: {
     NEXT_PUBLIC_API_URL: z.string().url(),
   },
-  // Always pass process.env as-is — see "A note on Next.js bundling" below.
   runtimeEnv: process.env,
+  // Write each client variable out: see "A note on Next.js bundling" below.
+  clientEnv: {
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  },
 });
 ```
 
@@ -54,37 +57,78 @@ const res = await fetch(env.NEXT_PUBLIC_API_URL);
 If `DATABASE_URL` is missing or `API_SECRET` is too short, the process exits immediately with a report like:
 
 ```
-❌ Invalid environment variables:
+❌ Invalid environment variables (production):
 
   DATABASE_URL
-    → Required
+    → Required, but not set
   API_SECRET
-    → String must contain at least 10 character(s)
+    → Too small: expected string to have >=10 characters
 
 2 variables failed validation. Fix your .env file (or your deployment environment) and restart.
 ```
 
 ## A note on Next.js bundling
 
-Next.js statically replaces `process.env.NEXT_PUBLIC_FOO` at build time by looking for that **exact** member expression in your source — it does not understand `process.env[key]` or a destructured `process.env` object. Pass `process.env` directly as `runtimeEnv`, as shown above; don't pre-destructure it into a plain object before passing it in, or client variables may end up `undefined` in the browser bundle.
+In browser code, Next.js replaces the **exact** expression `process.env.NEXT_PUBLIC_FOO` with its value at build time. `process.env` as a whole is empty there, so `runtimeEnv: process.env` alone only works on the server. List every client variable in `clientEnv`; TypeScript reports any you forget. `shared` variables used in the browser go there too (`NODE_ENV: process.env.NODE_ENV`).
+
+## Server/client separation
+
+- `client` keys must start with `NEXT_PUBLIC_`, and `server` keys must not.
+- A key belongs to a single section, and `clientEnv` refuses server keys.
+- Reading a server variable in the browser throws.
+
+Importing `env.ts` from a client component still ships your schemas, including server variable **names** and `defaults`, to the browser. Values are not shipped. To hide the names as well, use two files, and add `import "server-only"` to the server one.
+
+## Secret detection
+
+A `client` or `shared` variable is rejected when:
+
+- its name announces a secret (`SECRET`, `PASSWORD`, `PRIVATE_KEY`, `SERVICE_ROLE`, `DATABASE_URL`…);
+- its value has a known secret format: private keys, Stripe, GitHub, Slack, AWS, or Supabase `service_role` keys, URLs with a password, and others;
+- its value equals that of a server variable whose name announces a secret.
+
+This catches common mistakes, not every possible secret. For a false positive, list the variable in `allowedPublicKeys` after checking that it is safe to publish.
+
+## Environments
+
+```ts
+createEnv({
+  server: { DATABASE_URL: z.string().url() },
+  defaults: {
+    development: { DATABASE_URL: "postgres://localhost:5432/dev" },
+    test: { DATABASE_URL: "postgres://localhost:5432/test" },
+  },
+  runtimeEnv: process.env,
+});
+```
+
+Defaults apply only to variables that are not set, and are validated too. The environment comes from `NODE_ENV`. Production has no defaults, and an unknown or missing `NODE_ENV` counts as production. Defaults live in your source code: never put real secrets there.
 
 ## API
 
 ### `createEnv(options)`
 
-| Option              | Type                                 | Default            | Description                                                                                   |
-| -------------------- | ------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| `server`             | `Record<string, ZodType>`             | `{}`                | Variables only ever read on the server.                                                         |
-| `client`              | `Record<string, ZodType>`             | `{}`                | Variables exposed to the browser. Keys must start with `clientPrefix`.                          |
-| `shared`              | `Record<string, ZodType>`             | `{}`                | Variables valid in both contexts, no prefix required (e.g. `NODE_ENV`).                         |
-| `runtimeEnv`          | `Record<string, string \| undefined>` | —                   | **Required.** The actual values to validate, typically `process.env`.                            |
-| `clientPrefix`        | `string`                              | `"NEXT_PUBLIC_"`    | Expected prefix for all `client` keys. Pass `""` to disable the check.                          |
-| `onValidationError`   | `"exit" \| "throw"`                   | `"exit"`            | `"exit"` logs a report and calls `process.exit(1)`. `"throw"` throws an `EnvValidationError`.   |
-| `skipValidation`      | `boolean`                             | `false`             | Bypasses validation entirely and returns `runtimeEnv` as-is. An escape hatch — see below.        |
+| Option                   | Type                                      | Default          | Description                                                                                                                          |
+| ------------------------ | ----------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `server`                 | `Record<string, ZodType>`                 | `{}`             | Variables only read on the server.                                                                                                   |
+| `client`                 | `Record<string, ZodType>`                 | `{}`             | Variables exposed to the browser. Keys must start with `clientPrefix`.                                                               |
+| `shared`                 | `Record<string, ZodType>`                 | `{}`             | Variables valid in both contexts, no prefix required (e.g. `NODE_ENV`).                                                              |
+| `runtimeEnv`             | `Record<string, string \| undefined>`     | —                | **Required.** The values to validate, typically `process.env`.                                                                       |
+| `clientEnv`              | `Record<client key, string \| undefined>` | —                | Client variables written out one by one. Needed in browser code.                                                                     |
+| `defaults`               | `{ development?, test? }`                 | —                | Fallback values per environment.                                                                                                     |
+| `environment`            | `"development" \| "test" \| "production"` | `NODE_ENV`       | Overrides the current environment.                                                                                                   |
+| `emptyStringAsUndefined` | `boolean`                                 | `true`           | Treats empty and whitespace-only values as not set.                                                                                  |
+| `allowedPublicKeys`      | `string[]`                                | `[]`             | Browser-exposed variables exempt from secret detection.                                                                              |
+| `isServer`               | `boolean`                                 | no `window`      | Overrides server detection, e.g. for server tests under jsdom.                                                                       |
+| `clientPrefix`           | `string`                                  | `"NEXT_PUBLIC_"` | Public prefix. Pass `""` to disable prefix checks.                                                                                   |
+| `onValidationError`      | `"exit" \| "throw"`                       | `"exit"`         | `"exit"` logs a report and exits with code 1, or throws where there is no process to exit. `"throw"` throws an `EnvValidationError`. |
+| `skipValidation`         | `boolean`                                 | `false`          | Returns values unvalidated. Schema mistakes are still reported.                                                                      |
 
 Returns a frozen, fully typed object combining `server`, `client`, and `shared` keys, inferred directly from your Zod schemas.
 
-On the client (`typeof window !== "undefined"`), only `client` and `shared` schemas are validated — server schemas and their corresponding values are never read, so a server secret can never leak into a client validation pass.
+On the client (`typeof window !== "undefined"`), only `client` and `shared` schemas are validated.
+
+Error messages never include values: the value, and any excerpt of 10 or more characters, is replaced with `[redacted]`. A custom message that transforms the value first (hashing, reversing, changing case) can't be recognised, so avoid putting values in messages.
 
 ### `EnvValidationError`
 
@@ -105,19 +149,25 @@ try {
 
 ## Recipes
 
-### Fail the build, not just the boot
+### Validate at build and at startup
 
-Import your `env.ts` from `next.config.js` so a misconfigured environment fails the build itself, in CI and locally, before anything gets deployed:
+`createEnv` validates when `env.ts` is first imported. Import it from both places below, so a problem never waits for a request:
 
-```js
-// next.config.js
-import "./env.ts";
+```ts
+// next.config.ts: fails `next build`
+import "./env";
 
-/** @type {import('next').NextConfig} */
-export default {
-  // ...
-};
+export default {};
 ```
+
+```ts
+// instrumentation.ts: fails when the server starts
+export async function register() {
+  await import("./env");
+}
+```
+
+The second matters most when you build once and deploy the same image to several environments.
 
 ### Skipping validation in specific stages
 
@@ -129,6 +179,8 @@ export const env = createEnv({
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,
 });
 ```
+
+Set `SKIP_ENV_VALIDATION` for the build step only, never in the running container.
 
 ### Testing code that uses `env`
 
