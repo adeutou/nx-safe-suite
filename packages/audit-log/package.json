@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/audit-log",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Structured, GDPR-friendly audit logging for Next.js with pluggable transports.",
   "license": "MIT",
   "type": "module",
