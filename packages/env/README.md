@@ -171,7 +171,7 @@ The second matters most when you build once and deploy the same image to several
 
 ### Skipping validation in specific stages
 
-Some workflows (a `next lint` step, an early Docker build stage that doesn't have secrets mounted yet) legitimately run without the real environment available. Rather than skipping validation silently and globally, gate it explicitly:
+Some workflows (a lint step, an early Docker build stage that doesn't have secrets mounted yet) legitimately run without the real environment available. Rather than skipping validation silently and globally, gate it explicitly:
 
 ```ts
 export const env = createEnv({

@@ -2,7 +2,21 @@
 
 > Authentication, RBAC with granular permissions, attribute-based rules, distributed rate limiting, concurrency locks and Zod validation for Next.js Route Handlers and Server Actions.
 
-Part of the [next-safe-suite](../../README.md) monorepo.
+[![npm version](https://img.shields.io/npm/v/@nx-safe-suite/route-guard)](https://www.npmjs.com/package/@nx-safe-suite/route-guard)
+[![license](https://img.shields.io/npm/l/@nx-safe-suite/route-guard)](../../LICENSE)
+
+Part of the [nx-safe-suite](../../README.md) monorepo.
+
+- [Quick start](#quick-start)
+- [Authentication](#authentication)
+- [Roles](#roles) and [permissions](#permissions)
+- [Policies (ABAC)](#policies-abac)
+- [Validation](#validation)
+- [Distributed rate limiting](#distributed-rate-limiting)
+- [Concurrent executions](#concurrent-executions)
+- [Server Actions](#server-actions)
+- [Error responses](#error-responses)
+- [Options](#options)
 
 ## Installation
 
@@ -49,19 +63,55 @@ Checks run in this order, and the handler only runs if all of them pass:
 | 5. Policies (ABAC)       | 403         |
 | 6. Concurrency lock      | 409         |
 
-## Permissions
+## Authentication
 
-Permissions are `resource:action` pairs. A user holds those in `user.permissions` (the `permissions` claim with JWT) plus those of their roles in `rolePermissions`.
+Every route requires a user unless it sets `auth: false`.
+
+**Built-in JWT.** `jwt` verifies the `Authorization: Bearer` token. The user's `id` comes from the `sub` claim, and `roles` and `permissions` from the claims of the same name.
 
 ```ts
-{
-  permissions: ["posts:read", "posts:write"];
-} // all of them
-{
-  permissions: {
-    any: ["posts:write", "posts:admin"];
+createGuard({
+  jwt: { secret: process.env.JWT_SECRET!, issuer: "https://auth.example.com", audience: "api" },
+});
+```
+
+The algorithm is `HS256` by default. For `RS256`, `ES256` and similar, set `algorithm` and pass the public key in PEM format as `secret`.
+
+**Your own sessions.** `getUserFromRequest` replaces JWT verification:
+
+```ts
+createGuard({
+  getUserFromRequest: async (req) => {
+    const session = await getSession(req.headers.get("cookie"));
+    return session && { id: session.userId, roles: session.roles };
+  },
+});
+```
+
+Return `null` when nobody is signed in. To type additional user fields, extend `GuardUser`:
+
+```ts
+declare module "@nx-safe-suite/route-guard" {
+  interface GuardUser {
+    organizationId: string;
   }
-} // at least one
+}
+```
+
+## Roles
+
+`roles: ["admin", "editor"]` accepts a user with at least one of them. `roles` can also be a function that receives the user and must return `true`. Prefer permissions when several roles share the same rights.
+
+## Permissions
+
+Permissions are `resource:action` pairs. A user holds those in `user.permissions` plus those of their roles in `rolePermissions`.
+
+```ts
+// All of them
+guard.withGuard({ permissions: ["posts:read", "posts:write"] }, handler);
+
+// At least one
+guard.withGuard({ permissions: { any: ["posts:write", "posts:admin"] } }, handler);
 ```
 
 Only grants may use `*`, as a whole segment: `posts:*`, `*:read`, `*:*`. Malformed or empty requirements throw when the route is defined.
@@ -83,6 +133,14 @@ export const PATCH = guard.withGuard(
   handler,
 );
 ```
+
+## Validation
+
+`body`, `query` and `params` take Zod schemas, and the handler receives the typed result. A schema is needed for each part you use: without one, that value has not been checked.
+
+- `body` must be sent as JSON (415 otherwise). Malformed JSON gives a 400.
+- Query values are strings: use `z.coerce.number()` for numbers. A repeated parameter becomes an array.
+- A 422 lists every problem as `{ pointer: "/body/title", message }`.
 
 ## Distributed rate limiting
 
@@ -153,7 +211,51 @@ export async function rename(formData: FormData) {
 }
 ```
 
-The `onUnauthorized`, `onForbidden`, `onRateLimited` and `onValidationError` hooks return a `Response`, so they only apply to Route Handlers.
+## Error responses
+
+Route Handlers answer with RFC 9457 `application/problem+json`. The 403 body does not say which rule failed; the hook receives the reason. To change a response, return your own from a hook:
+
+```ts
+createGuard({
+  onForbidden: (reason, req) => {
+    console.warn(reason, req.url);
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  },
+});
+```
+
+The hooks are `onUnauthorized`, `onForbidden`, `onRateLimited` and `onValidationError`. They only apply to Route Handlers, since Server Actions throw instead.
+
+A handler can also throw a `GuardError` subclass, such as `ForbiddenError`. It becomes a response that **includes its message**, without going through the hooks. Other errors are rethrown to Next.js.
+
+## Options
+
+### `createGuard(options)`
+
+| Option               | Description                                                              |
+| -------------------- | ------------------------------------------------------------------------ |
+| `jwt`                | `{ secret, algorithm?, issuer?, audience? }`                             |
+| `getUserFromRequest` | Resolves the user yourself; replaces `jwt`                               |
+| `rolePermissions`    | Permissions granted by each role                                         |
+| `rateLimit`          | Default limit: `{ max, window, keyFrom?, store?, name?, failOpen? }`     |
+| `lockStore`          | Store for `concurrency`. In memory by default, so limited to one process |
+| `actionHeaders`      | Pass `headers` from `next/headers` for Server Actions                    |
+| `on…` hooks          | See [Error responses](#error-responses)                                  |
+
+### `withGuard(options, handler)` and `withAction(options, action)`
+
+| Option                    | Description                                                       |
+| ------------------------- | ----------------------------------------------------------------- |
+| `auth`                    | `false` for public routes. Cannot be combined with the next three |
+| `roles`                   | Any of these roles, or a function                                 |
+| `permissions`             | All of these permissions, or `{ any }`, `{ all }`                 |
+| `policy`                  | One rule or several; each must return `true`                      |
+| `rateLimit`               | Replaces the default limit; `false` disables it                   |
+| `concurrency`             | `{ key, ttl?, store? }`. `ttl` is `"30s"` by default              |
+| `body`, `query`, `params` | Zod schemas, `withGuard` only                                     |
+| `input`                   | Zod schema, `withAction` only                                     |
+
+Durations are milliseconds, or strings such as `"30s"`, `"15m"`, `"1h"` or `"1d"`.
 
 ## License
 

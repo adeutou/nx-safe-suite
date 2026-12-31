@@ -91,42 +91,42 @@ Error responses use `Content-Type: application/problem+json` as required by RFC 
 
 ## Success helpers
 
-| Helper | Status | Notes |
-|---|---|---|
-| `ok(data, opts?)` | 200 | Standard success |
-| `created(data, opts?)` | 201 | Sets `Location` header when `links.self` is provided |
-| `accepted(data, opts?)` | 202 | For async jobs |
-| `noContent(opts?)` | 204 | Empty body — for DELETE etc. |
+| Helper                  | Status | Notes                                                |
+| ----------------------- | ------ | ---------------------------------------------------- |
+| `ok(data, opts?)`       | 200    | Standard success                                     |
+| `created(data, opts?)`  | 201    | Sets `Location` header when `links.self` is provided |
+| `accepted(data, opts?)` | 202    | For async jobs                                       |
+| `noContent(opts?)`      | 204    | Empty body — for DELETE etc.                         |
 
 ## Error helpers
 
-| Helper | Status |
-|---|---|
-| `badRequest(opts?)` | 400 |
-| `unauthorized(opts?)` | 401 — sets `WWW-Authenticate: Bearer` |
-| `forbidden(opts?)` | 403 |
-| `notFound(opts?)` | 404 |
-| `conflict(opts?)` | 409 |
-| `methodNotAllowed(allow, opts?)` | 405 — sets `Allow` |
-| `unsupportedMediaType(opts?)` | 415 |
-| `unprocessable(opts?)` | 422 — accepts `errors` for field-level detail |
-| `tooManyRequests(opts?)` | 429 — usually with `retryAfter` |
-| `internalServerError(opts?)` | 500 |
-| `serviceUnavailable(opts?)` | 503 — usually with `retryAfter` |
-| `error(status, opts?)` | Any from 400 to 599 |
+| Helper                           | Status                                        |
+| -------------------------------- | --------------------------------------------- |
+| `badRequest(opts?)`              | 400                                           |
+| `unauthorized(opts?)`            | 401 — sets `WWW-Authenticate: Bearer`         |
+| `forbidden(opts?)`               | 403                                           |
+| `notFound(opts?)`                | 404                                           |
+| `conflict(opts?)`                | 409                                           |
+| `methodNotAllowed(allow, opts?)` | 405 — sets `Allow`                            |
+| `unsupportedMediaType(opts?)`    | 415                                           |
+| `unprocessable(opts?)`           | 422 — accepts `errors` for field-level detail |
+| `tooManyRequests(opts?)`         | 429 — usually with `retryAfter`               |
+| `internalServerError(opts?)`     | 500                                           |
+| `serviceUnavailable(opts?)`      | 503 — usually with `retryAfter`               |
+| `error(status, opts?)`           | Any from 400 to 599                           |
 
 All error helpers accept:
 
-| Option | Description |
-|---|---|
-| `detail` | Explanation of this occurrence |
-| `instance` | URI of this occurrence, usually the request path |
-| `code` | Machine-readable business code, e.g. `"USER_NOT_FOUND"` |
-| `errors` | Field errors: `{ pointer, message, code? }[]` |
-| `type`, `title` | Problem type URI and its summary. Change them together |
-| `extensions` | Extra top-level members, e.g. `{ balance: 30 }` |
-| `meta` | Extra context, under `meta` |
-| `retryAfter` | Seconds or `Date` for the `Retry-After` header |
+| Option                     | Description                                                   |
+| -------------------------- | ------------------------------------------------------------- |
+| `detail`                   | Explanation of this occurrence                                |
+| `instance`                 | URI of this occurrence, usually the request path              |
+| `code`                     | Machine-readable business code, e.g. `"USER_NOT_FOUND"`       |
+| `errors`                   | Field errors: `{ pointer, message, code? }[]`                 |
+| `type`, `title`            | Problem type URI and its summary. Change them together        |
+| `extensions`               | Extra top-level members, e.g. `{ balance: 30 }`               |
+| `meta`                     | Extra context, under `meta`                                   |
+| `retryAfter`               | Seconds or `Date` for the `Retry-After` header                |
 | `headers`, `correlationId` | See [Headers](#headers) and [Correlation ID](#correlation-id) |
 
 All of it is sent to the client: do not put internal details in it.
@@ -173,13 +173,13 @@ throw errors.QUOTA_EXCEEDED({
 
 ### What `withErrorHandling` does
 
-| Thrown | Response |
-|---|---|
-| `ApiError` | Its own status and fields |
-| `ZodError` | 422 `VALIDATION_ERROR` |
-| `Response` | Returned as is |
-| Next.js `redirect()`, `notFound()` | Left to Next.js |
-| Anything else | 500 `INTERNAL_ERROR` with a generic message |
+| Thrown                             | Response                                    |
+| ---------------------------------- | ------------------------------------------- |
+| `ApiError`                         | Its own status and fields                   |
+| `ZodError`                         | 422 `VALIDATION_ERROR`                      |
+| `Response`                         | Returned as is                              |
+| Next.js `redirect()`, `notFound()` | Left to Next.js                             |
+| Anything else                      | 500 `INTERNAL_ERROR` with a generic message |
 
 ```ts
 export const POST = withErrorHandling(handler, {
@@ -189,7 +189,8 @@ export const POST = withErrorHandling(handler, {
       ? errors.DUPLICATE()
       : undefined,
   // Called for every 5xx; console.error by default
-  onError: (error, { correlationId }) => Sentry.captureException(error, { tags: { correlationId } }),
+  onError: (error, { correlationId }) =>
+    Sentry.captureException(error, { tags: { correlationId } }),
 });
 ```
 
@@ -197,11 +198,11 @@ Outside of a Route Handler, `toErrorResponse(error, options)` does the conversio
 
 ## Validation
 
-| Helper | Reads | Can also throw |
-|---|---|---|
-| `parseJson(req, schema)` | The JSON body | 415, or 400 `MALFORMED_JSON` |
-| `parseQuery(req, schema)` | Query parameters; repeated ones as an array | |
-| `parseInput(schema, value, source?)` | Any value, e.g. route params | |
+| Helper                               | Reads                                       | Can also throw               |
+| ------------------------------------ | ------------------------------------------- | ---------------------------- |
+| `parseJson(req, schema)`             | The JSON body                               | 415, or 400 `MALFORMED_JSON` |
+| `parseQuery(req, schema)`            | Query parameters; repeated ones as an array |                              |
+| `parseInput(schema, value, source?)` | Any value, e.g. route params                |                              |
 
 They return typed data, or throw the same error everywhere:
 

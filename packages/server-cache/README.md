@@ -2,7 +2,19 @@
 
 > Multi-tier (memory → Redis → source) server-side cache for Next.js, with tenants, namespaces, tags, stampede protection, Redis failure handling and metrics.
 
-Part of the [next-safe-suite](../../README.md) monorepo.
+[![npm version](https://img.shields.io/npm/v/@nx-safe-suite/server-cache)](https://www.npmjs.com/package/@nx-safe-suite/server-cache)
+[![license](https://img.shields.io/npm/l/@nx-safe-suite/server-cache)](../../LICENSE)
+
+Part of the [nx-safe-suite](../../README.md) monorepo.
+
+- [Quick start](#quick-start)
+- [Invalidation](#invalidation)
+- [Tenants](#tenants)
+- [Several servers](#several-servers)
+- [Stampede protection](#stampede-protection)
+- [When Redis fails](#when-redis-fails)
+- [Metrics](#metrics)
+- [Options](#options)
 
 ## Installation
 
@@ -112,6 +124,8 @@ Prefer tags over `invalidate()` and `invalidateKey()` for data that changes ofte
 createCache({ layers, ttlJitter: 0.1, lock: { provider: new RedisLock(redis), ttl: 30, wait: 5 } });
 ```
 
+`ttl` is how long a lock can be held, in seconds. It must exceed your slowest computation.
+
 ## When Redis fails
 
 Reads and writes carry on without the failing layer, down to the source. An operation fails after `layerTimeout` (1000 ms). After 5 consecutive failures the layer is skipped for 30 seconds (`circuitBreaker`), so an outage doesn't slow every request. Your source then receives the traffic Redis was absorbing.
@@ -127,6 +141,45 @@ cache.metrics();
 ```
 
 Counters are per process. `coalesced` counts the misses that shared another call's computation. For events, use `onHit(key, layer)` and `onMiss(key, durationMs)`; keys may contain tenant ids and arguments.
+
+## Options
+
+Durations are in seconds, except `layerTimeout`.
+
+### `createCache(options)`
+
+| Option            | Default                         | Description                                                       |
+| ----------------- | ------------------------------- | ----------------------------------------------------------------- |
+| `layers`          | required                        | Stores, fastest first                                             |
+| `defaultTtl`      | none                            | TTL of entries that do not set one. Without it, they never expire |
+| `ttlJitter`       | `0`                             | Random reduction of each TTL, from 0 to 1                         |
+| `tenant`          | none                            | Resolves the current tenant                                       |
+| `bus`             | none                            | Tells other servers what to drop from memory                      |
+| `lock`            | none                            | `{ provider, ttl = 30, wait = 5 }`                                |
+| `layerTimeout`    | `1000` ms                       | Time after which a layer operation counts as failed               |
+| `circuitBreaker`  | `{ failures: 5, cooldown: 30 }` | When to skip a failing layer, and for how long                    |
+| `onError`         | `console.error`                 | Failures of layers, bus, lock and background refreshes            |
+| `onHit`, `onMiss` | none                            | Called for each hit or miss                                       |
+
+### `cache(fn, options)`
+
+| Option       | Description                                                                       |
+| ------------ | --------------------------------------------------------------------------------- |
+| `namespace`  | Separates this function's entries from the others. Required unless `key` is given |
+| `key`        | Builds the key from the arguments. All of them are used by default                |
+| `tags`       | An array, or a function of the arguments                                          |
+| `ttl`        | Seconds, or a function of the result. `0` means do not cache                      |
+| `revalidate` | Refreshes in the background during the last N seconds of the TTL                  |
+| `tenant`     | `false` for data common to all tenants                                            |
+
+### Stores
+
+| Store                                            | Options                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------ |
+| `new MemoryStore({ maxSize, maxTtl })`           | `maxSize` is 500 entries by default; the least recently used are dropped |
+| `new RedisStore(client, { prefix, serializer })` | See [Redis clients](#redis-clients)                                      |
+
+For another backend, implement the `CacheStore` interface. Call `cache.close()` on shutdown if you use a bus.
 
 ## License
 
