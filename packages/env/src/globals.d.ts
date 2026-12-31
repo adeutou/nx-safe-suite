@@ -5,6 +5,5 @@
 export {};
 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  var window: any | undefined;
+  var window: any;
 }

@@ -29,7 +29,7 @@ export class StampedeGuard {
       if (this.inflight.get(key) === promise) this.inflight.delete(key);
     });
 
-    this.inflight.set(key, promise as Promise<unknown>);
+    this.inflight.set(key, promise);
     return promise;
   }
 

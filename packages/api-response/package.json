@@ -24,11 +24,14 @@
     "dist"
   ],
   "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
     "test": "vitest run",
-    "lint": "echo \"(lint not yet configured)\"",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist .turbo node_modules"
   },
@@ -37,7 +40,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/adeutou/nx-safe-suite.git",
+    "url": "git+https://github.com/adeutou/nx-safe-suite.git",
     "directory": "packages/api-response"
   },
   "keywords": [

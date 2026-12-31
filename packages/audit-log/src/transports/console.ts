@@ -32,9 +32,7 @@ export class ConsoleTransport implements AuditTransport {
   }
 
   async send(entry: AuditEntry): Promise<void> {
-    const line = this.pretty
-      ? JSON.stringify(entry, null, 2)
-      : JSON.stringify(entry);
+    const line = this.pretty ? JSON.stringify(entry, null, 2) : JSON.stringify(entry);
 
     if (this.stream === "stderr") {
       console.error(line);

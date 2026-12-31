@@ -11,7 +11,7 @@ export function fromPrisma(prisma: {
 }): PostgresClient {
   return {
     query: async (text, params = []) => ({
-      rows: (await prisma.$queryRawUnsafe(text, ...params)) as unknown[],
+      rows: (await prisma.$queryRawUnsafe(text, ...(params as unknown[]))) as unknown[],
     }),
   };
 }

@@ -30,6 +30,5 @@ export function printEnvErrorReport(
   );
   lines.push("");
 
-  // eslint-disable-next-line no-console
   console.error(lines.join("\n"));
 }

@@ -152,9 +152,7 @@ describe("withGuard() — authentication", () => {
 
   it("calls the handler when user is resolved", async () => {
     const { withGuard } = makeGuard(adminUser);
-    const handler = withGuard({}, async (_req, { user }) =>
-      Response.json({ id: user.id }),
-    );
+    const handler = withGuard({}, async (_req, { user }) => Response.json({ id: user.id }));
     const res = await handler(makeRequest({}));
     expect(res.status).toBe(200);
     const body = await json(res);
@@ -204,13 +202,8 @@ describe("withGuard() — schema validation", () => {
 
   it("returns 422 on invalid body", async () => {
     const { withGuard } = makeGuard();
-    const handler = withGuard(
-      { body: bodySchema },
-      async (_req, { body }) => Response.json(body),
-    );
-    const res = await handler(
-      makeRequest({ method: "POST", body: { name: "x", age: -1 } }),
-    );
+    const handler = withGuard({ body: bodySchema }, async (_req, { body }) => Response.json(body));
+    const res = await handler(makeRequest({ method: "POST", body: { name: "x", age: -1 } }));
     expect(res.status).toBe(422);
     const body = await json(res);
     expect(Array.isArray(body.errors)).toBe(true);
@@ -218,13 +211,8 @@ describe("withGuard() — schema validation", () => {
 
   it("passes validated body to handler", async () => {
     const { withGuard } = makeGuard();
-    const handler = withGuard(
-      { body: bodySchema },
-      async (_req, { body }) => Response.json(body),
-    );
-    const res = await handler(
-      makeRequest({ method: "POST", body: { name: "Albert", age: 30 } }),
-    );
+    const handler = withGuard({ body: bodySchema }, async (_req, { body }) => Response.json(body));
+    const res = await handler(makeRequest({ method: "POST", body: { name: "Albert", age: 30 } }));
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(body.name).toBe("Albert");
@@ -236,9 +224,7 @@ describe("withGuard() — schema validation", () => {
       { query: z.object({ page: z.coerce.number().int().positive() }) },
       async (_req, { query }) => Response.json(query),
     );
-    const res = await handler(
-      makeRequest({ url: "https://app.test/api/items?page=2" }),
-    );
+    const res = await handler(makeRequest({ url: "https://app.test/api/items?page=2" }));
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(body.page).toBe(2);
@@ -257,7 +243,8 @@ describe("withGuard() — rate limiting", () => {
       { rateLimit: { max: 2, window: "1m", store } },
       async () => new Response("ok"),
     );
-    const req = () => makeRequest({ url: "https://app.test/api/test", headers: { "x-forwarded-for": "1.2.3.4" } });
+    const req = () =>
+      makeRequest({ url: "https://app.test/api/test", headers: { "x-forwarded-for": "1.2.3.4" } });
     await handler(req());
     await handler(req());
     const res = await handler(req());
@@ -270,10 +257,7 @@ describe("withGuard() — rate limiting", () => {
       getUserFromRequest: () => adminUser,
       rateLimit: { max: 1, window: "1m" },
     });
-    const handler = withGuard(
-      { rateLimit: false },
-      async () => new Response("ok"),
-    );
+    const handler = withGuard({ rateLimit: false }, async () => new Response("ok"));
     const req = () => makeRequest({ headers: { "x-forwarded-for": "9.9.9.9" } });
     for (let i = 0; i < 5; i++) {
       const res = await handler(req());
@@ -317,10 +301,9 @@ describe("withGuard() — custom error handlers", () => {
 describe("withAction() — Server Actions", () => {
   it("injects user context and returns action result", async () => {
     const { withAction } = makeGuard(adminUser);
-    const action = withAction<{ title: string }, { id: string }>(
-      {},
-      async ({ user, input }) => ({ id: `${user.id}-${input.title}` }),
-    );
+    const action = withAction<{ title: string }, { id: string }>({}, async ({ user, input }) => ({
+      id: `${user.id}-${input.title}`,
+    }));
     const result = await action({ title: "hello" });
     expect(result.id).toBe("user-1-hello");
   });

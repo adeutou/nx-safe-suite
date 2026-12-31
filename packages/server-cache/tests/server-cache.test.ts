@@ -110,10 +110,7 @@ describe("StampedeGuard", () => {
     const guard = new StampedeGuard();
     const fn = () => Promise.reject(new Error("boom"));
 
-    const [r1, r2] = await Promise.allSettled([
-      guard.run("key", fn),
-      guard.run("key", fn),
-    ]);
+    const [r1, r2] = await Promise.allSettled([guard.run("key", fn), guard.run("key", fn)]);
 
     expect(r1.status).toBe("rejected");
     expect(r2.status).toBe("rejected");
@@ -296,7 +293,7 @@ describe("createCache() — stale-while-revalidate", () => {
 
     const get = cache(source, {
       key: () => "swr-key",
-      ttl: 1,       // expires in 1 second
+      ttl: 1, // expires in 1 second
       revalidate: 2, // stale window: 2s before expiry → immediately stale
     });
 

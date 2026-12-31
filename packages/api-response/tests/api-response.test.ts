@@ -119,7 +119,7 @@ describe("cursor pagination", async () => {
     pagination: { kind: "cursor", cursor: "abc123", hasNextPage: true, total: 500 },
   });
   const body = await json(res);
-  const pagination = ((body.meta as Record<string, unknown>).pagination) as Record<string, unknown>;
+  const pagination = (body.meta as Record<string, unknown>).pagination as Record<string, unknown>;
 
   it("attaches cursor pagination to meta", () => {
     expect(pagination.kind).toBe("cursor");
@@ -131,7 +131,7 @@ describe("cursor pagination", async () => {
   it("cursor is null on last page", async () => {
     const r = ok([], { pagination: { kind: "cursor", cursor: null, hasNextPage: false } });
     const b = await json(r);
-    const p = ((b.meta as Record<string, unknown>).pagination) as Record<string, unknown>;
+    const p = (b.meta as Record<string, unknown>).pagination as Record<string, unknown>;
     expect(p.cursor).toBeNull();
     expect(p.hasNextPage).toBe(false);
   });

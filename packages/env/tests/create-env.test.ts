@@ -81,10 +81,7 @@ describe("createEnv", () => {
 
       expect(caught).toBeInstanceOf(EnvValidationError);
       const error = caught as EnvValidationError;
-      expect(error.fieldErrors.map((f) => f.key).sort()).toEqual([
-        "API_SECRET",
-        "DATABASE_URL",
-      ]);
+      expect(error.fieldErrors.map((f) => f.key).sort()).toEqual(["API_SECRET", "DATABASE_URL"]);
     });
 
     it("reports missing required variables", () => {
@@ -110,9 +107,9 @@ describe("createEnv", () => {
     let errorSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-      exitSpy = vi.spyOn(process, "exit").mockImplementation(((() => {
+      exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {
         throw new Error("process.exit called");
-      }) as unknown) as typeof process.exit);
+      }) as unknown as typeof process.exit);
       errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     });
 

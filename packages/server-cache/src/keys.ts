@@ -15,7 +15,7 @@ function serialize(value: unknown): string {
   if (Array.isArray(value)) return `[${Array.from(value, serialize).join(",")}]`;
   if (value instanceof Date) return `Date(${value.getTime()})`;
   if (typeof value === "object") {
-    const prototype = Object.getPrototypeOf(value);
+    const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype === Object.prototype || prototype === null) {
       const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
       return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${serialize(v)}`).join(",")}}`;

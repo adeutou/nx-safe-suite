@@ -34,6 +34,7 @@ export async function verifyJwt(token: string, opts: JwtOptions): Promise<GuardU
 
   try {
     // Dynamic import so the package doesn't hard-depend on jose at bundle time
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- keeps the types of jose optional
     jose = (await import("jose" as string)) as JoseModule;
   } catch {
     throw new Error(
