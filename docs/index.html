@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>nx-safe-suite — Documentation</title>
-  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, and audit logging." />
+  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, and observability." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -119,6 +119,14 @@
       <a class="nav-item" onclick="navigate('audit-transports')">Transports</a>
       <a class="nav-item" onclick="navigate('audit-masking')">PII masking</a>
     </div>
+    <a class="nav-item" onclick="navigate('observability')">
+      <span class="nav-dot" style="background: var(--pkg-obs)"></span>
+      observability
+    </a>
+    <div class="nav-sub" id="sub-obs" style="display:none">
+      <a class="nav-item" onclick="navigate('obs-telemetry')">Traces &amp; metrics</a>
+      <a class="nav-item" onclick="navigate('obs-sentry')">Sentry</a>
+    </div>
   </div>
 
   <div class="nav-section">
@@ -136,16 +144,16 @@
 <!-- INTRO -->
 <section class="doc-section" id="sec-intro">
   <h1>nx-safe-suite</h1>
-  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just five focused packages that compose well together.</p>
+  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just six focused packages that compose well together.</p>
 
   <div class="stat-row">
-    <div class="stat"><span class="stat-value">5</span><span class="stat-label">packages</span></div>
-    <div class="stat"><span class="stat-value">115</span><span class="stat-label">unit tests</span></div>
+    <div class="stat"><span class="stat-value">6</span><span class="stat-label">packages</span></div>
+    <div class="stat"><span class="stat-value">395</span><span class="stat-label">unit tests</span></div>
     <div class="stat"><span class="stat-value">0</span><span class="stat-label">mandatory runtime deps</span></div>
     <div class="stat"><span class="stat-value">MIT</span><span class="stat-label">license</span></div>
   </div>
 
-  <h2>The five packages</h2>
+  <h2>The six packages</h2>
   <div class="card-grid">
     <div class="card" onclick="navigate('env')">
       <div class="card-dot" style="background: var(--pkg-env)"></div>
@@ -171,6 +179,11 @@
       <div class="card-dot" style="background: var(--pkg-audit)"></div>
       <div class="card-name">@nx-safe-suite/audit-log</div>
       <div class="card-desc">Structured audit logging with PII masking, Console, HTTP webhook, and Prisma transports.</div>
+    </div>
+    <div class="card" onclick="navigate('observability')">
+      <div class="card-dot" style="background: var(--pkg-obs)"></div>
+      <div class="card-name">@nx-safe-suite/<wbr>observability</div>
+      <div class="card-desc">Structured logs, OpenTelemetry traces and metrics, correlation IDs, and Sentry reporting.</div>
     </div>
   </div>
 
@@ -202,6 +215,7 @@ pnpm add @nx-safe-suite/api-response
 pnpm add @nx-safe-suite/route-guard zod
 pnpm add @nx-safe-suite/server-cache
 pnpm add @nx-safe-suite/audit-log
+pnpm add @nx-safe-suite/observability @opentelemetry/api
 </code><span class="pre-label">Shell</span></pre>
 
   <h2>Requirements</h2>
@@ -965,10 +979,143 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, () =&gt; a
   </div>
 </section>
 
+<!-- OBSERVABILITY -->
+<section class="doc-section" id="sec-observability">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-obs);border-color:var(--pkg-obs);background:rgba(6,182,212,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-obs)"></span>@nx-safe-suite/observability
+    </span>
+    <span class="pkg-version">v0.1.0</span>
+  </div>
+  <h1>Observability</h1>
+  <p class="lead">Logs, traces, metrics and error reports that share the same IDs. Go from a Sentry issue to its trace, and from the trace to its logs.</p>
+
+  <h2>Quick start</h2>
+  <pre><code><span class="cm">// lib/obs.ts</span>
+<span class="kw">import</span> { headers } <span class="kw">from</span> <span class="st">"next/headers"</span>;
+<span class="kw">import</span> { after } <span class="kw">from</span> <span class="st">"next/server"</span>;
+<span class="kw">import</span> { createObservability } <span class="kw">from</span> <span class="st">"@nx-safe-suite/observability"</span>;
+
+<span class="kw">export</span> <span class="kw">const</span> obs = <span class="fn">createObservability</span>({
+  serviceName: <span class="st">"shop"</span>,
+  headers,          <span class="cm">// lets Server Actions read the correlation ID</span>
+  waitUntil: after, <span class="cm">// lets error reports finish on serverless</span>
+});
+</code><span class="pre-label">TypeScript</span></pre>
+  <pre><code><span class="cm">// app/api/orders/[id]/route.ts</span>
+<span class="kw">export</span> <span class="kw">const</span> GET = obs.<span class="fn">withRoute</span>(<span class="st">"/api/orders/[id]"</span>, <span class="kw">async</span> (req, { params }: Context) =&gt; {
+  <span class="kw">const</span> { id } = <span class="kw">await</span> params;
+  obs.logger.<span class="fn">info</span>(<span class="st">"loading order"</span>, { orderId: id });
+  <span class="kw">return</span> Response.<span class="fn">json</span>(<span class="kw">await</span> obs.<span class="fn">span</span>(<span class="st">"db.order.find"</span>, () =&gt; <span class="fn">findOrder</span>(id)));
+});
+</code><span class="pre-label">TypeScript</span></pre>
+  <p><code>withRoute</code> gives each request a correlation ID, a span, a duration metric and one log line. What the handler throws is logged, reported and passed on to Next.js. Use <code>withAction</code> for Server Actions and <code>operation</code> for jobs and webhooks.</p>
+
+  <h2>Logs</h2>
+  <pre><code>obs.<span class="fn">addContext</span>({ userId: user.id }); <span class="cm">// on every following line of this request</span>
+obs.logger.<span class="fn">error</span>(<span class="st">"payment failed"</span>, { err: error, orderId });
+
+<span class="cm">// {"time":"...","level":"error","message":"payment failed","service":"shop",</span>
+<span class="cm">//  "correlationId":"8f14e45f-...","traceId":"0af76519...","spanId":"12f52d2a...",</span>
+<span class="cm">//  "userId":"u1","orderId":"7","err":{"name":"Error","message":"...","stack":"..."}}</span>
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>Lines are JSON in production and readable text in development. Secrets are redacted by field name (<code>password</code>, <code>accessToken</code>, <code>cookie</code>) and by format (JWTs, provider keys, card numbers). Add your own with <code>redact: { fields: ["email"] }</code>.</p>
+
+  <h2>Correlation IDs</h2>
+  <p>The ID is read from <code>X-Correlation-Id</code> or <code>X-Request-Id</code>, or generated, then added to logs, to the response and to error reports.</p>
+  <pre><code>obs.<span class="fn">ids</span>(); <span class="cm">// { correlationId, traceId, spanId }</span>
+<span class="kw">await</span> <span class="fn">fetch</span>(billingUrl, { headers: obs.<span class="fn">propagationHeaders</span>() }); <span class="cm">// continue the trace</span>
+</code><span class="pre-label">TypeScript</span></pre>
+</section>
+
+<!-- OBS-TELEMETRY -->
+<section class="doc-section" id="sec-obs-telemetry">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-obs);border-color:var(--pkg-obs);background:rgba(6,182,212,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-obs)"></span>@nx-safe-suite/observability
+    </span>
+  </div>
+  <h1>Traces and metrics</h1>
+  <p>The package creates spans and metrics with <code>@opentelemetry/api</code>, and the SDK of your choice exports them. Without an SDK they do nothing.</p>
+
+  <h2>Register an SDK</h2>
+  <pre><code><span class="cm">// instrumentation.ts</span>
+<span class="kw">import</span> { registerOTel } <span class="kw">from</span> <span class="st">"@vercel/otel"</span>;
+<span class="kw">import</span> { obs } <span class="kw">from</span> <span class="st">"./lib/obs"</span>;
+
+<span class="kw">export</span> <span class="kw">function</span> <span class="fn">register</span>() {
+  <span class="fn">registerOTel</span>({ serviceName: <span class="st">"shop"</span> });
+}
+
+<span class="kw">export</span> <span class="kw">const</span> onRequestError = obs.onRequestError; <span class="cm">// also report rendering errors</span>
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Spans</h2>
+  <pre><code><span class="kw">const</span> pdf = <span class="kw">await</span> obs.<span class="fn">span</span>(<span class="st">"invoice.render"</span>, (span) =&gt; {
+  span.<span class="fn">setAttribute</span>(<span class="st">"invoice.pages"</span>, <span class="nm">3</span>);
+  <span class="kw">return</span> <span class="fn">renderInvoice</span>(order);
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Metrics</h2>
+  <pre><code><span class="kw">export</span> <span class="kw">const</span> ordersCreated = obs.<span class="fn">counter</span>(<span class="st">"orders.created"</span>);
+<span class="kw">export</span> <span class="kw">const</span> pdfDuration = obs.<span class="fn">duration</span>(<span class="st">"invoice.render.duration"</span>);
+
+ordersCreated.<span class="fn">add</span>(<span class="nm">1</span>, { plan: <span class="st">"pro"</span> });
+<span class="kw">await</span> pdfDuration.<span class="fn">time</span>(() =&gt; <span class="fn">renderInvoice</span>(order)); <span class="cm">// in seconds</span>
+</code><span class="pre-label">TypeScript</span></pre>
+  <p><code>http.server.request.duration</code> and <code>app.operation.duration</code> are recorded for you.</p>
+
+  <div class="callout warn">
+    <strong>Keep attributes few and bounded</strong>
+    Never use IDs, emails or URLs as metric attributes: every combination of values is stored separately. Pass route patterns such as <code>/api/orders/[id]</code>, not actual paths.
+  </div>
+</section>
+
+<!-- OBS-SENTRY -->
+<section class="doc-section" id="sec-obs-sentry">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-obs);border-color:var(--pkg-obs);background:rgba(6,182,212,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-obs)"></span>@nx-safe-suite/observability
+    </span>
+  </div>
+  <h1>Sentry</h1>
+  <pre><code><span class="kw">import</span> * as Sentry <span class="kw">from</span> <span class="st">"@sentry/nextjs"</span>;
+<span class="kw">import</span> { createObservability, sentryReporter } <span class="kw">from</span> <span class="st">"@nx-safe-suite/observability"</span>;
+
+<span class="kw">export</span> <span class="kw">const</span> obs = <span class="fn">createObservability</span>({
+  serviceName: <span class="st">"shop"</span>,
+  reporters: [<span class="fn">sentryReporter</span>(Sentry)],
+});
+
+obs.<span class="fn">captureException</span>(error, { tags: { provider: <span class="st">"stripe"</span> }, fields: { orderId } });
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>Reports carry the tags <code>correlation_id</code>, <code>otel.trace_id</code> and <code>otel.span_id</code>. An error that crosses several layers is reported once.</p>
+
+  <h2>With your own OpenTelemetry SDK</h2>
+  <p>Sentry registers its own tracer by default. Turn it off when you register another one:</p>
+  <pre><code>Sentry.<span class="fn">init</span>({
+  dsn: process.env.SENTRY_DSN,
+  enableOpenTelemetrySetup: <span class="kw">false</span>,
+  integrations: [Sentry.<span class="fn">openTelemetryIntegration</span>()],
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <div class="callout warn">
+    <strong>Error messages are sent as they are</strong>
+    Sentry receives the original error. Use its <code>beforeSend</code> option if your messages can contain secrets.
+  </div>
+</section>
+
 <!-- CHANGELOG -->
 <section class="doc-section" id="sec-changelog">
   <h1>Changelog</h1>
   <p class="lead">All notable changes to the packages in this monorepo.</p>
+
+  <h2>observability 0.1.0</h2>
+
+  <h3>@nx-safe-suite/observability</h3>
+  <p>Initial release. <code>createObservability</code> with structured logs and redaction, OpenTelemetry spans and metrics, correlation IDs, <code>sentryReporter</code>, and wrappers for Route Handlers, Server Actions and background jobs.</p>
 
   <h2>0.1.0 — July 2026</h2>
 
@@ -1017,6 +1164,10 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, () =&gt; a
     <button class="mobile-nav-btn" data-key="audit-log" onclick="navigate('audit-log')">
       <div class="dot" style="background:var(--pkg-audit)"></div>
       audit
+    </button>
+    <button class="mobile-nav-btn" data-key="observability" onclick="navigate('observability')">
+      <div class="dot" style="background:var(--pkg-obs)"></div>
+      obs
     </button>
     <button class="mobile-nav-btn" data-key="changelog" onclick="navigate('changelog')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>

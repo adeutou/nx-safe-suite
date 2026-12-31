@@ -27,6 +27,9 @@ const SECTIONS = {
   'audit-log':         'sec-audit-log',
   'audit-transports':  'sec-audit-transports',
   'audit-masking':     'sec-audit-masking',
+  'observability':     'sec-observability',
+  'obs-telemetry':     'sec-obs-telemetry',
+  'obs-sentry':        'sec-obs-sentry',
   'changelog':         'sec-changelog',
 };
 
@@ -51,9 +54,12 @@ const SUBS = {
   'audit-log':        'sub-audit',
   'audit-transports': 'sub-audit',
   'audit-masking':    'sub-audit',
+  'observability':    'sub-obs',
+  'obs-telemetry':    'sub-obs',
+  'obs-sentry':       'sub-obs',
 };
 
-const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit'];
+const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs'];
 
 let current = 'intro';
 

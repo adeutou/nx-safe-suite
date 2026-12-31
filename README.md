@@ -9,19 +9,20 @@
 
 ## Why
 
-Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same five things: environment validation, response shapes, access control, caching, and audit logging.
+Next.js gives you a powerful set of primitives (Route Handlers, Server Actions, Server Components, middleware), but very few opinions on how to use them safely and consistently at scale. Most teams end up reinventing the same six things: environment validation, response shapes, access control, caching, audit logging, and observability.
 
 `nx-safe-suite` is a small set of packages that solve each of those problems without locking you into a framework on top of a framework.
 
 ## Packages
 
-| Package                                                  | What it does                                                                                                                                     | npm                                                                                                                           |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`@nx-safe-suite/env`](./packages/env)                   | Validates environment variables at startup, separates server from client ones, and detects secrets about to reach the browser                    | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/env)](https://www.npmjs.com/package/@nx-safe-suite/env)                   |
-| [`@nx-safe-suite/api-response`](./packages/api-response) | Consistent success and RFC 9457 error responses, business errors, Zod validation errors, offset and cursor pagination, correlation IDs           | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/api-response)](https://www.npmjs.com/package/@nx-safe-suite/api-response) |
-| [`@nx-safe-suite/route-guard`](./packages/route-guard)   | Authentication, roles, permissions, attribute-based rules, rate limiting, concurrency locks and validation for Route Handlers and Server Actions | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/route-guard)](https://www.npmjs.com/package/@nx-safe-suite/route-guard)   |
-| [`@nx-safe-suite/server-cache`](./packages/server-cache) | Memory and Redis cache with tenants, tags, stampede protection, Redis failure handling and metrics                                               | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/server-cache)](https://www.npmjs.com/package/@nx-safe-suite/server-cache) |
-| [`@nx-safe-suite/audit-log`](./packages/audit-log)       | Structured audit trail with automatic masking, change history, background writes, retention and tamper detection                                 | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/audit-log)](https://www.npmjs.com/package/@nx-safe-suite/audit-log)       |
+| Package                                                    | What it does                                                                                                                                     | npm                                                                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| [`@nx-safe-suite/env`](./packages/env)                     | Validates environment variables at startup, separates server from client ones, and detects secrets about to reach the browser                    | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/env)](https://www.npmjs.com/package/@nx-safe-suite/env)                     |
+| [`@nx-safe-suite/api-response`](./packages/api-response)   | Consistent success and RFC 9457 error responses, business errors, Zod validation errors, offset and cursor pagination, correlation IDs           | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/api-response)](https://www.npmjs.com/package/@nx-safe-suite/api-response)   |
+| [`@nx-safe-suite/route-guard`](./packages/route-guard)     | Authentication, roles, permissions, attribute-based rules, rate limiting, concurrency locks and validation for Route Handlers and Server Actions | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/route-guard)](https://www.npmjs.com/package/@nx-safe-suite/route-guard)     |
+| [`@nx-safe-suite/server-cache`](./packages/server-cache)   | Memory and Redis cache with tenants, tags, stampede protection, Redis failure handling and metrics                                               | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/server-cache)](https://www.npmjs.com/package/@nx-safe-suite/server-cache)   |
+| [`@nx-safe-suite/audit-log`](./packages/audit-log)         | Structured audit trail with automatic masking, change history, background writes, retention and tamper detection                                 | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/audit-log)](https://www.npmjs.com/package/@nx-safe-suite/audit-log)         |
+| [`@nx-safe-suite/observability`](./packages/observability) | Structured logs, OpenTelemetry traces and metrics, correlation IDs and Sentry reporting, all linked by the same IDs                              | [![npm](https://img.shields.io/npm/v/@nx-safe-suite/observability)](https://www.npmjs.com/package/@nx-safe-suite/observability) |
 
 Install only what you need: no package depends on another. Versions are below 1.0, so a minor version can contain breaking changes. Each package lists them in its `CHANGELOG.md`.
 
@@ -29,10 +30,11 @@ Install only what you need: no package depends on another. Versions are below 1.
 
 ```bash
 pnpm add @nx-safe-suite/env @nx-safe-suite/api-response @nx-safe-suite/route-guard \
-  @nx-safe-suite/server-cache @nx-safe-suite/audit-log zod
+  @nx-safe-suite/server-cache @nx-safe-suite/audit-log \
+  @nx-safe-suite/observability @opentelemetry/api zod
 ```
 
-`zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication.
+`zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication, and `observability` needs `@opentelemetry/api`.
 
 The packages are tested on Node.js 20, 22 and 24.
 
@@ -52,11 +54,14 @@ import {
   ConsoleTransport,
   createAuditLog,
 } from "@nx-safe-suite/audit-log";
+import { createObservability } from "@nx-safe-suite/observability";
 
 export const env = createEnv({
   server: { JWT_SECRET: z.string().min(32) },
   runtimeEnv: process.env,
 });
+
+export const obs = createObservability({ serviceName: "blog", headers });
 
 export const guard = createGuard({
   jwt: { secret: env.JWT_SECRET },
@@ -69,7 +74,7 @@ export const cache = createCache({ layers: [new MemoryStore()], defaultTtl: 300 
 export const audit = createAuditLog({
   serviceName: "blog",
   transports: [new ConsoleTransport()],
-  context: async () => auditContextFromHeaders(await headers()),
+  context: async () => ({ ...auditContextFromHeaders(await headers()), ...obs.ids() }),
 });
 ```
 
@@ -79,7 +84,7 @@ Then a Route Handler only contains what is specific to it:
 // app/api/posts/[id]/route.ts
 import { z } from "zod";
 import { forRequest, withErrorHandling } from "@nx-safe-suite/api-response";
-import { audit, cache, guard } from "@/lib/server";
+import { audit, cache, guard, obs } from "@/lib/server";
 
 const params = z.object({ id: z.string() });
 
@@ -88,33 +93,42 @@ const getPost = cache((id: string) => db.post.findUnique({ where: { id } }), {
   tags: (id) => [`post:${id}`],
 });
 
-export const GET = withErrorHandling(
-  guard.withGuard({ permissions: ["posts:read"], params }, async (req, { params }) => {
-    const api = forRequest(req);
-    const post = await getPost(params.id);
-    return post ? api.ok(post) : api.notFound({ code: "POST_NOT_FOUND" });
-  }),
+const onError = (error: unknown) => obs.captureException(error);
+
+export const GET = obs.withRoute(
+  "/api/posts/[id]",
+  withErrorHandling(
+    guard.withGuard({ permissions: ["posts:read"], params }, async (req, { params }) => {
+      const api = forRequest(req);
+      const post = await obs.span("post.load", () => getPost(params.id));
+      return post ? api.ok(post) : api.notFound({ code: "POST_NOT_FOUND" });
+    }),
+    { onError },
+  ),
 );
 
-export const PATCH = withErrorHandling(
-  guard.withGuard(
-    { permissions: ["posts:write"], params, body: z.object({ title: z.string().min(1) }) },
-    async (req, { user, params, body }) => {
-      const api = forRequest(req);
-      const before = await db.post.findUnique({ where: { id: params.id } });
-      if (!before) return api.notFound({ code: "POST_NOT_FOUND" });
+export const PATCH = obs.withRoute(
+  "/api/posts/[id]",
+  withErrorHandling(
+    guard.withGuard(
+      { permissions: ["posts:write"], params, body: z.object({ title: z.string().min(1) }) },
+      async (req, { user, params, body }) => {
+        const api = forRequest(req);
+        const before = await db.post.findUnique({ where: { id: params.id } });
+        if (!before) return api.notFound({ code: "POST_NOT_FOUND" });
 
-      const after = await db.post.update({ where: { id: params.id }, data: body });
-      await cache.invalidateTag(`post:${params.id}`);
-      await audit.log({
-        action: "post.update",
-        actor: { id: user.id },
-        resource: { type: "post", id: params.id },
-        changes: { before, after },
-        correlationId: api.correlationId,
-      });
-      return api.ok(after);
-    },
+        const after = await db.post.update({ where: { id: params.id }, data: body });
+        await cache.invalidateTag(`post:${params.id}`);
+        await audit.log({
+          action: "post.update",
+          actor: { id: user.id },
+          resource: { type: "post", id: params.id },
+          changes: { before, after },
+        });
+        return api.ok(after);
+      },
+    ),
+    { onError },
   ),
 );
 ```
@@ -132,7 +146,8 @@ nx-safe-suite/
 │   ├── api-response/
 │   ├── route-guard/
 │   ├── server-cache/
-│   └── audit-log/
+│   ├── audit-log/
+│   └── observability/
 ├── docs/          # Documentation site (static HTML)
 ├── apps/          # Placeholders for a future docs site and example app
 └── .changeset/    # Versioning via Changesets
