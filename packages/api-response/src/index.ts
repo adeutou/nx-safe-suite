@@ -5,6 +5,8 @@
  * @packageDocumentation
  */
 
+import { version } from "../package.json";
+
 export { ok, created, accepted, noContent } from "./success";
 export {
   error,
@@ -115,4 +117,5 @@ import {
   serviceUnavailable,
 } from "./errors";
 
-export const VERSION = "0.1.0";
+/** Version of this package, taken from package.json at build time. */
+export const VERSION: string = version;
