@@ -716,7 +716,7 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
 
 <span class="kw">export const</span> audit = <span class="fn">createAuditLog</span>({
   serviceName:     <span class="st">"my-saas"</span>,
-  sensitiveFields: [<span class="st">"password"</span>, <span class="st">"ssn"</span>, <span class="st">"creditCard"</span>],
+  sensitiveFields: [<span class="st">"email"</span>, <span class="st">"phone"</span>], <span class="cm">// on top of the built-in secrets</span>
   transports: [
     <span class="kw">new</span> <span class="fn">ConsoleTransport</span>({ pretty: <span class="kw">true</span> }),
     <span class="kw">new</span> <span class="fn">PrismaTransport</span>({ model: db.auditLog }),
@@ -730,6 +730,65 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
   status:   <span class="st">"success"</span>,
 });
 </code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Correlation, trace and actor</h2>
+  <p><code>context</code> resolves what every entry of a request shares. Values passed to <code>log()</code> win; <code>audit.child()</code> presets them for jobs and queues.</p>
+  <pre><code><span class="kw">import</span> { auditContextFromHeaders, createAuditLog } <span class="kw">from</span> <span class="st">"@nx-safe-suite/audit-log"</span>;
+<span class="kw">import</span> { headers } <span class="kw">from</span> <span class="st">"next/headers"</span>;
+
+<span class="kw">export</span> <span class="kw">const</span> audit = <span class="fn">createAuditLog</span>({
+  transports,
+  requireActor: <span class="kw">true</span>, <span class="cm">// refuse entries that identify nobody</span>
+  context: <span class="kw">async</span> () =&gt; {
+    <span class="kw">const</span> context = <span class="fn">auditContextFromHeaders</span>(<span class="kw">await</span> <span class="fn">headers</span>(), { trustedProxies: <span class="nm">1</span> });
+    <span class="kw">const</span> session = <span class="kw">await</span> <span class="fn">auth</span>();
+    <span class="kw">return</span> { ...context, actor: { ...context.actor, id: session?.user.id } };
+  },
+});
+
+<span class="kw">const</span> jobAudit = audit.<span class="fn">child</span>({ correlationId: job.id, actor: { type: <span class="st">"system"</span> } });
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Change history</h2>
+  <p>Pass snapshots and only the differing fields are recorded. A masked field still shows that it changed.</p>
+  <pre><code><span class="kw">await</span> audit.<span class="fn">log</span>({ action: <span class="st">"user.update"</span>, changes: { before, after } });
+<span class="cm">// changes: [</span>
+<span class="cm">//   { path: "role", op: "changed", before: "user", after: "admin" },</span>
+<span class="cm">//   { path: "password", op: "changed", before: "[REDACTED]", after: "[REDACTED]" },</span>
+<span class="cm">// ]</span>
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Retention</h2>
+  <p>Each entry gets an <code>expiresAt</code> date. Nothing is deleted until you call <code>purgeExpired()</code>, typically from a daily cron job.</p>
+  <pre><code><span class="fn">createAuditLog</span>({
+  transports,
+  retention: {
+    days: <span class="nm">365</span>,
+    rules: [
+      { action: <span class="st">"auth.*"</span>, days: <span class="nm">90</span> },
+      { action: <span class="st">"invoice.*"</span>, days: <span class="kw">null</span> }, <span class="cm">// kept forever</span>
+    ],
+  },
+});
+
+<span class="kw">await</span> audit.<span class="fn">purgeExpired</span>();
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Tamper protection</h2>
+  <p>Entries are frozen before transports receive them. With <code>integrity</code>, each one is also signed (HMAC-SHA256) and linked to the previous one, so that later modifications can be detected.</p>
+  <pre><code><span class="fn">createAuditLog</span>({ transports, integrity: { secret: env.AUDIT_SECRET, keyId: <span class="st">"2026-07"</span> } });
+
+<span class="kw">const</span> report = <span class="kw">await</span> <span class="fn">verifyAuditTrail</span>(<span class="kw">await</span> db.auditLog.<span class="fn">findMany</span>(), {
+  secret: env.AUDIT_SECRET,
+});
+report.valid;  <span class="cm">// false if an entry was modified, forged or removed</span>
+report.issues; <span class="cm">// [{ type: "modified", entryId, chainId, seq }]</span>
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <div class="callout warn">
+    <strong>Tamper-evident, not tamper-proof</strong>
+    Signatures reveal changes, they do not prevent them. Removing the latest entries or a whole chain leaves no trace in what remains: also send entries to a second destination, and give the application a database role without <code>UPDATE</code> and <code>DELETE</code> on the table.
+  </div>
 </section>
 
 <!-- AUDIT-TRANSPORTS -->
@@ -754,6 +813,7 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
   timeoutMs:    <span class="nm">5000</span>,
 })
 </code><span class="pre-label">TypeScript</span></pre>
+  <p>Network errors, timeouts and 408, 425, 429 or 5xx responses are retried; other statuses are not.</p>
 
   <h2>PrismaTransport</h2>
   <pre><code><span class="kw">new</span> <span class="fn">PrismaTransport</span>({
@@ -766,6 +826,24 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
   }),
 })
 </code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>QueueTransport</h2>
+  <p>Makes any transport asynchronous: <code>log()</code> no longer waits for the write, which happens in the background by batches and with retries.</p>
+  <pre><code><span class="kw">import</span> { after } <span class="kw">from</span> <span class="st">"next/server"</span>;
+
+<span class="kw">new</span> <span class="fn">QueueTransport</span>({
+  transport: <span class="kw">new</span> <span class="fn">PrismaTransport</span>({ model: db.auditLog, batch: <span class="kw">true</span> }),
+  waitUntil: after, <span class="cm">// serverless: stay alive until written</span>
+  onError: (error, entries) =&gt; <span class="fn">saveElsewhere</span>(entries),
+})
+
+<span class="cm">// Long-running server: write what is left on shutdown</span>
+process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, () =&gt; audit.<span class="fn">close</span>());
+</code><span class="pre-label">TypeScript</span></pre>
+  <div class="callout warn">
+    <strong>The queue lives in memory</strong>
+    Entries not yet written are lost if the process is killed. Use the bare transport for events that must be stored before the action is confirmed.
+  </div>
 
   <h2>Custom transport</h2>
   <pre><code><span class="kw">import type</span> { <span class="ty">AuditTransport</span>, <span class="ty">AuditEntry</span> } <span class="kw">from</span> <span class="st">"@nx-safe-suite/audit-log"</span>;
@@ -786,18 +864,19 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
     </span>
   </div>
   <h1>PII masking</h1>
-  <p>Fields listed in <code>sensitiveFields</code> are replaced by <code>"[REDACTED]"</code> in <code>actor</code> and <code>payload</code> before any transport receives the entry. The check is case-insensitive and applies recursively to nested objects and arrays.</p>
+  <p>Well-known secrets (<code>password</code>, <code>accessToken</code>, <code>apiKey</code>, <code>cookie</code>, <code>cardNumber</code>, <code>ssn</code>…) are replaced by <code>"[REDACTED]"</code> automatically, as are JWTs, bearer tokens, private keys, card numbers and URL credentials found inside strings.</p>
+  <p>Personal data depends on your application: list it in <code>sensitiveFields</code>. The check ignores case and separators, and covers <code>actor</code>, <code>payload</code>, <code>changes</code> and extra fields. Use <code>masking</code> to exempt a field or turn the automatic rules off.</p>
 
   <pre><code><span class="kw">await</span> audit.<span class="fn">log</span>({
   action:  <span class="st">"user.register"</span>,
   payload: { email: <span class="st">"albert@example.com"</span>, password: <span class="st">"hunter2"</span>, name: <span class="st">"Albert"</span> },
 });
-<span class="cm">// Transport receives: { email: "[REDACTED]", password: "[REDACTED]", name: "Albert" }</span>
+<span class="cm">// With sensitiveFields: ["email"], the transport receives: { email: "[REDACTED]", password: "[REDACTED]", name: "Albert" }</span>
 </code><span class="pre-label">TypeScript</span></pre>
 
   <div class="callout info">
     <strong>Original data is never mutated</strong>
-    Masking operates on a shallow clone. Your original objects are left untouched.
+    Masking operates on a copy made when <code>log()</code> is called. Your original objects are left untouched.
   </div>
 </section>
 
