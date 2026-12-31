@@ -33,6 +33,9 @@ const SECTIONS = {
   'jobs':              'sec-jobs',
   'jobs-failures':     'sec-jobs-failures',
   'jobs-stores':       'sec-jobs-stores',
+  'webhooks':          'sec-webhooks',
+  'webhooks-replays':  'sec-webhooks-replays',
+  'webhooks-send':     'sec-webhooks-send',
   'changelog':         'sec-changelog',
 };
 
@@ -63,9 +66,12 @@ const SUBS = {
   'jobs':             'sub-jobs',
   'jobs-failures':    'sub-jobs',
   'jobs-stores':      'sub-jobs',
+  'webhooks':         'sub-webhooks',
+  'webhooks-replays': 'sub-webhooks',
+  'webhooks-send':    'sub-webhooks',
 };
 
-const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs', 'sub-jobs'];
+const ALL_SUBS = ['sub-env', 'sub-api', 'sub-guard', 'sub-cache', 'sub-audit', 'sub-obs', 'sub-jobs', 'sub-webhooks'];
 
 let current = 'intro';
 
