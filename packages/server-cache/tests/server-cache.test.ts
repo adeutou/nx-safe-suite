@@ -151,7 +151,7 @@ describe("createCache() — single memory layer", () => {
     const layer = new MemoryStore();
     const cache = createCache({ layers: [layer], defaultTtl: 0 }); // 0s = expires immediately
     const source = vi.fn(async () => "value");
-    const get = cache(source);
+    const get = cache(source, { namespace: "test" });
 
     await get();
     await new Promise((r) => setTimeout(r, 5));
@@ -164,7 +164,7 @@ describe("createCache() — single memory layer", () => {
     const layer = new MemoryStore();
     const onHit = vi.fn();
     const cache = createCache({ layers: [layer], onHit });
-    const get = cache(async () => 42);
+    const get = cache(async () => 42, { namespace: "test" });
 
     await get(); // miss
     await get(); // hit
@@ -176,7 +176,7 @@ describe("createCache() — single memory layer", () => {
     const layer = new MemoryStore();
     const onMiss = vi.fn();
     const cache = createCache({ layers: [layer], onMiss });
-    const get = cache(async () => "result");
+    const get = cache(async () => "result", { namespace: "test" });
 
     await get();
     expect(onMiss).toHaveBeenCalledWith(expect.any(String), expect.any(Number));
@@ -248,7 +248,7 @@ describe("createCache() — tag invalidation", () => {
     const l2 = new MemoryStore();
     const cache = createCache({ layers: [l1, l2] });
     const source = vi.fn(async () => "v");
-    const get = cache(source);
+    const get = cache(source, { namespace: "test" });
 
     await get();
     await get.clearAll();

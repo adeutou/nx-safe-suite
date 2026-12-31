@@ -25,11 +25,21 @@ export class StampedeGuard {
     if (existing) return existing;
 
     const promise = fn().finally(() => {
-      this.inflight.delete(key);
+      // A newer run may have replaced this one after forget().
+      if (this.inflight.get(key) === promise) this.inflight.delete(key);
     });
 
     this.inflight.set(key, promise as Promise<unknown>);
     return promise;
+  }
+
+  has(key: string): boolean {
+    return this.inflight.has(key);
+  }
+
+  /** Stop sharing the in-flight run: the next caller starts a new one. */
+  forget(key: string): void {
+    this.inflight.delete(key);
   }
 
   /** Number of in-flight requests — useful for testing. */

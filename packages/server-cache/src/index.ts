@@ -9,11 +9,21 @@
 
 export { createCache } from "./cache";
 export { MemoryStore } from "./memory";
-export { RedisStore } from "./redis";
+export { RedisStore, RedisLock, fromNodeRedis, fromUpstash } from "./redis";
+export { RedisInvalidationBus, ioredisPubSub, nodeRedisPubSub } from "./bus";
+export { defaultSerializer } from "./serializer";
 export { StampedeGuard } from "./stampede";
 
 export type {
+  Cache,
   CacheStore,
+  CacheInvalidation,
+  CacheErrorContext,
+  CacheLock,
+  CacheMetrics,
+  InvalidationBus,
+  InvalidationMessage,
+  TagSnapshot,
   CacheEntry,
   CacheLayer,
   CachedFunction,
@@ -21,6 +31,9 @@ export type {
   WrapOptions,
 } from "./types";
 
-export type { RedisClient } from "./redis";
+export type { MemoryStoreOptions } from "./memory";
+export type { RedisClient, RedisStoreOptions } from "./redis";
+export type { RedisPubSub } from "./bus";
+export type { Serializer } from "./serializer";
 
 export const VERSION = "0.1.0";

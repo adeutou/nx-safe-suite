@@ -623,19 +623,19 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
     <span class="pkg-version">v0.1.0</span>
   </div>
   <h1>Server cache</h1>
-  <p class="lead">Multi-tier caching for Next.js server code. Memory and Redis layers, TTL, tag-based invalidation, stale-while-revalidate, and stampede protection built in.</p>
+  <p class="lead">Multi-tier caching for Next.js server code. Memory and Redis layers, tenants, namespaces and tags, stampede protection, Redis failure handling, and metrics built in.</p>
 
   <h2>Quick start</h2>
   <pre><code><span class="kw">import</span> { createCache, MemoryStore, RedisStore } <span class="kw">from</span> <span class="st">"@nx-safe-suite/server-cache"</span>;
 
 <span class="kw">const</span> cache = <span class="fn">createCache</span>({
-  layers:     [<span class="kw">new</span> <span class="fn">MemoryStore</span>(<span class="nm">200</span>), <span class="kw">new</span> <span class="fn">RedisStore</span>(<span class="kw">new</span> <span class="fn">Redis</span>(env.REDIS_URL))],
+  layers:     [<span class="kw">new</span> <span class="fn">MemoryStore</span>({ maxSize: <span class="nm">200</span>, maxTtl: <span class="nm">30</span> }), <span class="kw">new</span> <span class="fn">RedisStore</span>(<span class="kw">new</span> <span class="fn">Redis</span>(env.REDIS_URL))],
   defaultTtl: <span class="nm">3600</span>,
 });
 
 <span class="kw">export const</span> getUser = <span class="fn">cache</span>(
   <span class="kw">async</span> (id: <span class="ty">string</span>) =&gt; db.user.<span class="fn">findUnique</span>({ where: { id } }),
-  { tags: (id) =&gt; [<span class="st">`user:${id}`</span>], ttl: <span class="nm">300</span> },
+  { namespace: <span class="st">"users"</span>, tags: (id) =&gt; [<span class="st">`user:${id}`</span>], ttl: <span class="nm">300</span> },
 );
 
 <span class="kw">await</span> getUser.<span class="fn">invalidateTag</span>(<span class="st">`user:${id}`</span>);
@@ -654,12 +654,27 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
   <pre><code><span class="cm">// L1: in-memory LRU (max 500 entries)</span>
 <span class="kw">new</span> <span class="fn">MemoryStore</span>(<span class="nm">500</span>)
 
-<span class="cm">// L2: Redis (ioredis or @upstash/redis)</span>
-<span class="kw">new</span> <span class="fn">RedisStore</span>(<span class="kw">new</span> Redis(env.REDIS_URL))
+<span class="cm">// L2: Redis</span>
+<span class="kw">new</span> <span class="fn">RedisStore</span>(<span class="kw">new</span> Redis(env.REDIS_URL)) <span class="cm">// ioredis</span>
+<span class="kw">new</span> <span class="fn">RedisStore</span>(<span class="fn">fromUpstash</span>(upstash))
+<span class="kw">new</span> <span class="fn">RedisStore</span>(<span class="fn">fromNodeRedis</span>(client))
 
 <span class="cm">// Custom layer</span>
 <span class="kw">class</span> <span class="ty">MyStore</span> <span class="kw">implements</span> <span class="ty">CacheStore</span> { <span class="cm">/* ... */</span> }
 </code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Several servers</h2>
+  <p>Each server has its own memory. Limit how long it can be outdated with <code>maxTtl</code>, and use a bus to drop invalidated entries everywhere.</p>
+  <pre><code><span class="kw">const</span> cache = <span class="fn">createCache</span>({
+  layers: [<span class="kw">new</span> <span class="fn">MemoryStore</span>({ maxTtl: <span class="nm">60</span> }), <span class="kw">new</span> <span class="fn">RedisStore</span>(redis)],
+  bus: <span class="kw">new</span> <span class="fn">RedisInvalidationBus</span>(<span class="fn">ioredisPubSub</span>(redis, redis.<span class="fn">duplicate</span>())),
+  lock: { provider: <span class="kw">new</span> <span class="fn">RedisLock</span>(redis) }, <span class="cm">// one server computes a missing value</span>
+  onError: (error, { operation }) =&gt; logger.<span class="fn">warn</span>({ error, operation }),
+});
+
+cache.<span class="fn">metrics</span>(); <span class="cm">// { hits, misses, hitRate, hitsByLayer, errors, ... }</span>
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>If Redis fails or stops answering, calls fall back to the source function.</p>
 </section>
 
 <!-- CACHE-TAGS -->
@@ -672,11 +687,23 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
   <h1>Tag invalidation</h1>
   <pre><code><span class="kw">const</span> getPosts = <span class="fn">cache</span>(
   <span class="kw">async</span> (authorId: <span class="ty">string</span>) =&gt; db.post.<span class="fn">findMany</span>({ where: { authorId } }),
-  { tags: (authorId) =&gt; [<span class="st">`author:${authorId}`</span>, <span class="st">"posts"</span>] },
+  { namespace: <span class="st">"posts"</span>, tags: (authorId) =&gt; [<span class="st">`author:${authorId}`</span>, <span class="st">"posts"</span>] },
 );
 
 <span class="kw">await</span> getPosts.<span class="fn">invalidateTag</span>(<span class="st">"posts"</span>);
 <span class="kw">await</span> getPosts.<span class="fn">invalidateTag</span>(<span class="st">`author:${authorId}`</span>);
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>Namespaces and tenants</h2>
+  <pre><code><span class="kw">await</span> cache.<span class="fn">invalidateNamespace</span>(<span class="st">"posts"</span>);
+
+<span class="cm">// Isolate every key and tag per tenant</span>
+<span class="kw">const</span> cache = <span class="fn">createCache</span>({
+  layers,
+  tenant: <span class="kw">async</span> () =&gt; (<span class="kw">await</span> <span class="fn">getSession</span>())?.organizationId,
+});
+
+<span class="kw">await</span> cache.<span class="fn">tenant</span>(<span class="st">"acme"</span>).<span class="fn">clear</span>();
 </code><span class="pre-label">TypeScript</span></pre>
 </section>
 
@@ -691,7 +718,7 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
   <p>Return a cached value immediately while refreshing it in the background.</p>
   <pre><code><span class="kw">const</span> getDashboard = <span class="fn">cache</span>(
   <span class="kw">async</span> (orgId: <span class="ty">string</span>) =&gt; <span class="fn">buildDashboard</span>(orgId),
-  { ttl: <span class="nm">3600</span>, revalidate: <span class="nm">300</span> },
+  { namespace: <span class="st">"dashboards"</span>, ttl: <span class="nm">3600</span>, revalidate: <span class="nm">300</span> },
 );
 </code><span class="pre-label">TypeScript</span></pre>
   <div class="callout tip">
