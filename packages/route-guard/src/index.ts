@@ -6,6 +6,8 @@
  * @packageDocumentation
  */
 
+import { version } from "../package.json";
+
 export { createGuard } from "./guard";
 export { LruRateLimiterStore, parseWindow, defaultKeyFrom, clientIpKey } from "./rate-limit";
 export { MemoryLockStore } from "./lock";
@@ -47,4 +49,5 @@ export type {
 
 export type { RedisScriptClient } from "./redis";
 
-export const VERSION = "0.1.0";
+/** Version of this package, taken from package.json at build time. */
+export const VERSION: string = version;

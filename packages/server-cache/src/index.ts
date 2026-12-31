@@ -7,6 +7,8 @@
  * @packageDocumentation
  */
 
+import { version } from "../package.json";
+
 export { createCache } from "./cache";
 export { MemoryStore } from "./memory";
 export { RedisStore, RedisLock, fromNodeRedis, fromUpstash } from "./redis";
@@ -36,4 +38,5 @@ export type { RedisClient, RedisStoreOptions } from "./redis";
 export type { RedisPubSub } from "./bus";
 export type { Serializer } from "./serializer";
 
-export const VERSION = "0.1.0";
+/** Version of this package, taken from package.json at build time. */
+export const VERSION: string = version;

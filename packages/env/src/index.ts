@@ -5,6 +5,8 @@
  * @packageDocumentation
  */
 
+import { version } from "../package.json";
+
 export { createEnv } from "./create-env";
 export { EnvValidationError } from "./errors";
 export type { EnvFieldError } from "./errors";
@@ -17,4 +19,5 @@ export type {
   OnValidationError,
 } from "./types";
 
-export const VERSION = "0.1.0";
+/** Version of this package, taken from package.json at build time. */
+export const VERSION: string = version;

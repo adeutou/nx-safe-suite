@@ -6,6 +6,8 @@
  * @packageDocumentation
  */
 
+import { version } from "../package.json";
+
 export { createAuditLog } from "./audit";
 export { maskSensitiveFields, maskEntry } from "./masking";
 export { diffChanges } from "./changes";
@@ -51,4 +53,5 @@ export type { HttpTransportOptions } from "./transports/http";
 export type { PrismaTransportOptions, PrismaModelDelegate } from "./transports/prisma";
 export type { QueueTransportOptions } from "./transports/queue";
 
-export const VERSION = "0.1.0";
+/** Version of this package, taken from package.json at build time. */
+export const VERSION: string = version;
