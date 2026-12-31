@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/audit-log",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Structured, GDPR-friendly audit logging for Next.js with pluggable transports.",
   "license": "MIT",
   "type": "module",
@@ -50,6 +50,6 @@
   "devDependencies": {
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }

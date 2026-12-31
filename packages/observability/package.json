@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/observability",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Structured logs, OpenTelemetry traces and metrics, correlation IDs and Sentry reporting for Next.js.",
   "license": "MIT",
   "type": "module",
@@ -65,6 +65,6 @@
     "@types/node": "^25.9.3",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }

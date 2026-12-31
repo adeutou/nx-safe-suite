@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/server-cache",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Multi-tier (memory → Redis → source) server-side cache for Next.js with TTL, tag-based invalidation, stale-while-revalidate, and stampede protection.",
   "license": "MIT",
   "type": "module",
@@ -60,6 +60,6 @@
     "redis": "^6.4.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }

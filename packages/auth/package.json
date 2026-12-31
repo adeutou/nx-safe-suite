@@ -1,6 +1,6 @@
 {
   "name": "@nx-safe-suite/auth",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "One typed way to read the current user in Next.js, with adapters for Better Auth, Auth.js, Clerk, Supabase and JWT, and no required provider.",
   "license": "MIT",
   "type": "module",
@@ -89,6 +89,6 @@
     "jose": "^6.3.1",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }
