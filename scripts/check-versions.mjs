@@ -31,7 +31,7 @@ export function findProblem({ version, published, hasChangeset }) {
 async function publishedVersions(name) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}`, {
+      const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}`, {
         headers: { accept: "application/vnd.npm.install-v1+json" },
         signal: AbortSignal.timeout(10_000),
       });
