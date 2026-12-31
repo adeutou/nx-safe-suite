@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>nx-safe-suite — Documentation</title>
-  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, observability, background jobs, and webhooks." />
+  <meta name="description" content="Type-safe, production-grade building blocks for Next.js backends. Environment validation, RFC 9457 responses, RBAC middleware, caching, audit logging, observability, background jobs, webhooks, and authentication adapters." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -143,6 +143,13 @@
       <a class="nav-item" onclick="navigate('webhooks-replays')">Replays &amp; failures</a>
       <a class="nav-item" onclick="navigate('webhooks-send')">Send webhooks</a>
     </div>
+    <a class="nav-item" onclick="navigate('auth')">
+      <span class="nav-dot" style="background: var(--pkg-auth)"></span>
+      auth
+    </a>
+    <div class="nav-sub" id="sub-auth" style="display:none">
+      <a class="nav-item" onclick="navigate('auth-providers')">Providers</a>
+    </div>
   </div>
 
   <div class="nav-section">
@@ -160,16 +167,16 @@
 <!-- INTRO -->
 <section class="doc-section" id="sec-intro">
   <h1>nx-safe-suite</h1>
-  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just eight focused packages that compose well together.</p>
+  <p class="lead">A suite of independently installable, type-safe building blocks for production-grade Next.js backends. No framework on top of a framework. Just nine focused packages that compose well together.</p>
 
   <div class="stat-row">
-    <div class="stat"><span class="stat-value">8</span><span class="stat-label">packages</span></div>
-    <div class="stat"><span class="stat-value">571</span><span class="stat-label">unit tests</span></div>
+    <div class="stat"><span class="stat-value">9</span><span class="stat-label">packages</span></div>
+    <div class="stat"><span class="stat-value">599</span><span class="stat-label">unit tests</span></div>
     <div class="stat"><span class="stat-value">0</span><span class="stat-label">mandatory runtime deps</span></div>
     <div class="stat"><span class="stat-value">MIT</span><span class="stat-label">license</span></div>
   </div>
 
-  <h2>The eight packages</h2>
+  <h2>The nine packages</h2>
   <div class="card-grid">
     <div class="card" onclick="navigate('env')">
       <div class="card-dot" style="background: var(--pkg-env)"></div>
@@ -211,6 +218,11 @@
       <div class="card-name">@nx-safe-suite/webhooks</div>
       <div class="card-desc">Receive and send webhooks with HMAC signatures, typed events, replay protection and retries.</div>
     </div>
+    <div class="card" onclick="navigate('auth')">
+      <div class="card-dot" style="background: var(--pkg-auth)"></div>
+      <div class="card-name">@nx-safe-suite/auth</div>
+      <div class="card-desc">One typed way to read the current user, with Better Auth, Auth.js, Clerk, Supabase or JWT.</div>
+    </div>
   </div>
 
   <h2>How they fit together</h2>
@@ -244,6 +256,7 @@ pnpm add @nx-safe-suite/audit-log
 pnpm add @nx-safe-suite/observability @opentelemetry/api
 pnpm add @nx-safe-suite/jobs
 pnpm add @nx-safe-suite/webhooks
+pnpm add @nx-safe-suite/auth
 </code><span class="pre-label">Shell</span></pre>
 
   <h2>Requirements</h2>
@@ -1363,10 +1376,96 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
   </div>
 </section>
 
+<!-- AUTH -->
+<section class="doc-section" id="sec-auth">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-auth);border-color:var(--pkg-auth);background:rgba(167,139,250,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-auth)"></span>@nx-safe-suite/auth
+    </span>
+    <span class="pkg-version">v0.1.0</span>
+  </div>
+  <h1>Current user</h1>
+  <p class="lead">Your provider signs users in. This package reads who they are, in the same form everywhere, so that the rest of your code does not depend on the provider.</p>
+
+  <h2>Quick start</h2>
+  <pre><code><span class="cm">// lib/session.ts</span>
+<span class="kw">export</span> <span class="kw">const</span> { getSession, getUser, requireUser, getActor } = <span class="fn">createAuth</span>({
+  provider: <span class="fn">betterAuth</span>(auth), <span class="cm">// your Better Auth instance</span>
+  headers, <span class="cm">// from "next/headers"</span>
+  cache, <span class="cm">// from "react": the components of a page read the user once</span>
+});
+
+<span class="cm">// In a page, an action or a route</span>
+<span class="kw">const</span> user = <span class="kw">await</span> <span class="fn">getUser</span>();
+<span class="kw">if</span> (!user) <span class="fn">redirect</span>(<span class="st">"/login"</span>);
+</code><span class="pre-label">TypeScript</span></pre>
+  <p><code>getUser</code> and <code>getSession</code> return <code>null</code> when nobody is signed in, and <code>requireUser</code> throws. If the provider is down, they all throw: an outage must not look like everybody being signed out.</p>
+
+  <h2>Roles and other data</h2>
+  <pre><code><span class="fn">createAuth</span>({
+  provider: <span class="fn">betterAuth</span>(auth),
+  headers,
+  mapUser: <span class="kw">async</span> (user) =&gt; {
+    <span class="kw">const</span> account = <span class="kw">await</span> db.account.<span class="fn">findUnique</span>({ where: { userId: user.id } });
+    <span class="kw">if</span> (!account || account.suspended) <span class="kw">return</span> null; <span class="cm">// refused</span>
+    <span class="kw">return</span> { ...user, roles: account.roles, plan: account.plan }; <span class="cm">// typed</span>
+  },
+});
+</code><span class="pre-label">TypeScript</span></pre>
+
+  <h2>With route-guard and audit-log</h2>
+  <pre><code><span class="fn">createGuard</span>({ getUserFromRequest: getUser, actionHeaders: headers });
+<span class="fn">createAuditLog</span>({ transports, context: <span class="kw">async</span> () =&gt; ({ actor: <span class="kw">await</span> <span class="fn">getActor</span>() }) });
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>Impersonations by your staff are recorded in the audit log, and can be refused in a policy with <code>user.impersonatedBy</code>.</p>
+</section>
+
+<!-- AUTH-PROVIDERS -->
+<section class="doc-section" id="sec-auth-providers">
+  <div class="pkg-header">
+    <span class="pkg-badge" style="color:var(--pkg-auth);border-color:var(--pkg-auth);background:rgba(167,139,250,0.08)">
+      <span class="nav-dot" style="background:var(--pkg-auth)"></span>@nx-safe-suite/auth
+    </span>
+  </div>
+  <h1>Providers</h1>
+  <p>Adapters receive your provider and never import it. You only install the one you use.</p>
+
+  <pre><code><span class="fn">betterAuth</span>(auth);
+<span class="fn">authJs</span>(auth); <span class="cm">// version 5</span>
+<span class="fn">authJs</span>(() =&gt; <span class="fn">getServerSession</span>(authOptions)); <span class="cm">// version 4</span>
+<span class="fn">clerk</span>(auth); <span class="cm">// from "@clerk/nextjs/server"</span>
+<span class="fn">supabase</span>(createClient);
+
+<span class="cm">// from "@nx-safe-suite/auth/jwt", with the package "jose"</span>
+<span class="fn">jwt</span>({ issuer, audience, jwksUrl }); <span class="cm">// Auth0, Cognito, Entra ID, Keycloak, Okta...</span>
+
+<span class="cm">// Sessions for your site, tokens for a mobile application</span>
+<span class="fn">firstOf</span>(<span class="fn">betterAuth</span>(auth), <span class="fn">jwt</span>({ issuer, audience, jwksUrl }));
+</code><span class="pre-label">TypeScript</span></pre>
+  <p>For another provider, pass an object with a <code>name</code> and an <code>authenticate</code> function.</p>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li><strong>Auth.js</strong> leaves out the user ID with JWT sessions. Add it in the <code>session</code> callback.</li>
+    <li><strong>Supabase</strong>: roles come from <code>app_metadata</code>, because users can change their <code>user_metadata</code>.</li>
+    <li><strong>Better Auth</strong>: with <code>cookieCache</code>, use <code>fresh: true</code> to refuse revoked sessions at once.</li>
+  </ul>
+
+  <div class="callout warn">
+    <strong>Clerk roles belong to an organization</strong>
+    Whoever creates an organization is its administrator. The role stays <code>org:admin</code>, not to be taken for an administrator of your whole application.
+  </div>
+</section>
+
 <!-- CHANGELOG -->
 <section class="doc-section" id="sec-changelog">
   <h1>Changelog</h1>
   <p class="lead">All notable changes to the packages in this monorepo.</p>
+
+  <h2>auth 0.1.0</h2>
+
+  <h3>@nx-safe-suite/auth</h3>
+  <p>Initial release. <code>createAuth</code> with adapters for Better Auth, Auth.js, Clerk, Supabase and JWT, <code>firstOf</code> to combine them, and custom providers.</p>
 
   <h2>webhooks 0.1.0</h2>
 
@@ -1442,6 +1541,10 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
     <button class="mobile-nav-btn" data-key="webhooks" onclick="navigate('webhooks')">
       <div class="dot" style="background:var(--pkg-hooks)"></div>
       webhooks
+    </button>
+    <button class="mobile-nav-btn" data-key="auth" onclick="navigate('auth')">
+      <div class="dot" style="background:var(--pkg-auth)"></div>
+      auth
     </button>
     <button class="mobile-nav-btn" data-key="changelog" onclick="navigate('changelog')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
