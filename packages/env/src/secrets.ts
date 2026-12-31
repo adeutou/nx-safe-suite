@@ -37,7 +37,8 @@ function isServiceRoleJwt(value: string): boolean {
   const payload = /^eyJ[\w-]+\.([\w-]+)\.[\w-]+$/.exec(value)?.[1];
   if (!payload) return false;
   try {
-    const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const claims = JSON.parse(json) as { role?: unknown } | null;
     return claims?.role === "service_role";
   } catch {
     return false;

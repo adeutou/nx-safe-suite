@@ -25,9 +25,6 @@ export {
 export type {
   DrainOptions,
   DrainResult,
-  EnqueueArgs,
-  EnqueueOptions,
-  EnqueueResult,
   JobEvent,
   Jobs,
   JobsOptions,
@@ -36,6 +33,7 @@ export type {
 } from "./jobs";
 export type { Backoff, BackoffOptions, Job, JobContext, JobOptions, JobSchema } from "./define";
 export type { Duration } from "./duration";
+export type { EnqueueArgs, EnqueueOptions, EnqueueResult } from "./enqueue";
 export type { PostgresClient, PostgresJobStoreOptions } from "./postgres";
 export type { RedisJobStoreOptions, RedisScriptClient } from "./redis";
 export type {

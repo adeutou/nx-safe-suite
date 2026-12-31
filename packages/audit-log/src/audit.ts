@@ -136,7 +136,7 @@ export function createAuditLog(opts: CreateAuditLogOptions): AuditLogger {
   async function ambientContext(): Promise<AuditContext> {
     if (!resolveContext) return {};
     try {
-      return (toPlain(await resolveContext()) ?? {}) as AuditContext;
+      return toPlain(await resolveContext()) ?? {};
     } catch (error) {
       report(new Error(`audit context could not be resolved: ${messageOf(error)}`), true);
       return {};
@@ -153,7 +153,7 @@ export function createAuditLog(opts: CreateAuditLogOptions): AuditLogger {
     const { changes, integrity: _ignored, ...fields } = input;
     const merged: PlainObject = {
       ...fields,
-      ...mergeContext(context, fields as AuditContext),
+      ...mergeContext(context, fields),
     };
 
     const problems: string[] = [];
@@ -260,12 +260,11 @@ export function createAuditLog(opts: CreateAuditLogOptions): AuditLogger {
           pending.delete(operation);
         }
       },
-      child: (context) =>
-        createLogger(mergeContext(preset, (toPlain(context) ?? {}) as AuditContext)),
+      child: (context) => createLogger(mergeContext(preset, toPlain(context) ?? {})),
       flush: () => forEachTransport("flush"),
       close: () => forEachTransport("close"),
       async purgeExpired(now = new Date()): Promise<number> {
-        const capable = transports.filter((transport) => transport.purgeExpired);
+        const capable = transports.filter((transport) => transport.purgeExpired !== undefined);
         if (capable.length === 0) {
           throw new Error("purgeExpired: none of the audit transports supports purging.");
         }

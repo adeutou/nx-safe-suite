@@ -208,7 +208,7 @@ function guardServerKeys(values: Record<string, unknown>, server: EnvSchemaRecor
       if (typeof key === "string" && serverKeys.has(key)) {
         throw new Error(`Server variable "${key}" was accessed in the browser.`);
       }
-      return Reflect.get(target, key, receiver);
+      return Reflect.get(target, key, receiver) as unknown;
     },
   });
 }

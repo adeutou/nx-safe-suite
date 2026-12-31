@@ -186,7 +186,9 @@ export class QueueTransport implements AuditTransport {
       entries.map(async (entry) => this.transport.send(entry)),
     );
     return results.flatMap((result, index) =>
-      result.status === "rejected" ? [{ entry: entries[index]!, error: result.reason }] : [],
+      result.status === "rejected"
+        ? [{ entry: entries[index]!, error: result.reason as unknown }]
+        : [],
     );
   }
 }

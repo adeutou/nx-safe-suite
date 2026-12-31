@@ -40,7 +40,7 @@ pnpm add @nx-safe-suite/env @nx-safe-suite/api-response @nx-safe-suite/route-gua
 
 `zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication, and `observability` needs `@opentelemetry/api`.
 
-The packages are tested on Node.js 20, 22 and 24.
+The packages need Node.js 20 or later. They are tested on Node.js 20, 22 and 24, including once packed and installed.
 
 ## Using them together
 
@@ -181,6 +181,7 @@ nx-safe-suite/
 │   └── auth/
 ├── docs/          # Documentation site (static HTML)
 ├── apps/          # Placeholders for a future docs site and example app
+├── scripts/       # Checks run in CI on versions and packed packages
 └── .changeset/    # Versioning via Changesets
 ```
 
@@ -193,6 +194,12 @@ pnpm install     # install all workspace dependencies
 pnpm build       # build all packages
 pnpm test        # run all test suites
 pnpm typecheck   # typecheck all packages
+pnpm lint        # run ESLint
+pnpm format      # format with Prettier
+
+pnpm check:packages   # after a build: pack, install and use every package
+pnpm check:cycles     # look for circular imports
+pnpm check:versions   # compare the versions with the ones on npm
 ```
 
 To work on a single package:
@@ -210,13 +217,19 @@ Contributions are welcome. Please open an issue before starting work on a larger
 pnpm changeset
 ```
 
+A new package starts at version `0.0.0` with a changeset.
+
 ## Release process
 
 Releases are automated with [Changesets](https://github.com/changesets/changesets) and GitHub Actions:
 
 1. Merge pull requests with changesets into `main`.
 2. The Release workflow opens or updates a "chore: version packages" pull request with all pending changesets.
-3. Merging it publishes the updated packages to npm.
+3. Merging it publishes the updated packages to npm with provenance, and attaches an SBOM to each GitHub release.
+
+## Security
+
+Report vulnerabilities privately, as described in the [security policy](./SECURITY.md). It also explains how to check where the packages come from and what they install.
 
 ## License
 

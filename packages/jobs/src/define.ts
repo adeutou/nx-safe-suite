@@ -1,6 +1,6 @@
 import { toMs } from "./duration";
 import type { Duration } from "./duration";
-import type { EnqueueArgs, EnqueueResult } from "./jobs";
+import type { EnqueueArgs, EnqueueResult } from "./enqueue";
 
 /** A Zod 3 or 4 schema, or anything with the same shape. */
 export interface JobSchema<Output = unknown, Input = unknown> {

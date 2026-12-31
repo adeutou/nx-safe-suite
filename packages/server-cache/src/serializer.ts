@@ -24,6 +24,7 @@ export const defaultSerializer: Serializer = {
       return current;
     }),
   parse: (text) =>
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- becomes unknown
     JSON.parse(text, (_key, value: unknown) => {
       if (!isRecord(value) || !Object.hasOwn(value, TYPE)) return value;
       const v = value["v"] as never;

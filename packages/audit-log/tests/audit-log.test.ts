@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { maskSensitiveFields, maskEntry } from "../src/masking";
 import { createAuditLog } from "../src/audit";
 import { ConsoleTransport } from "../src/transports/console";
@@ -25,10 +25,9 @@ function makeTransport(): AuditTransport & { entries: AuditEntry[] } {
 
 describe("maskSensitiveFields()", () => {
   it("masks a top-level sensitive field", () => {
-    const result = maskSensitiveFields(
-      { email: "albert@example.com", name: "Albert" },
-      ["email"],
-    ) as Record<string, unknown>;
+    const result = maskSensitiveFields({ email: "albert@example.com", name: "Albert" }, [
+      "email",
+    ]) as Record<string, unknown>;
     expect(result.email).toBe("[REDACTED]");
     expect(result.name).toBe("Albert");
   });
@@ -39,20 +38,18 @@ describe("maskSensitiveFields()", () => {
   });
 
   it("masks nested fields recursively", () => {
-    const result = maskSensitiveFields(
-      { user: { email: "x@y.com", age: 30 } },
-      ["email"],
-    ) as Record<string, Record<string, unknown>>;
+    const result = maskSensitiveFields({ user: { email: "x@y.com", age: 30 } }, [
+      "email",
+    ]) as Record<string, Record<string, unknown>>;
     const user = result["user"]!;
     expect(user["email"]).toBe("[REDACTED]");
     expect(user["age"]).toBe(30);
   });
 
   it("masks fields inside arrays", () => {
-    const result = maskSensitiveFields(
-      { users: [{ email: "a@b.com" }, { email: "c@d.com" }] },
-      ["email"],
-    ) as Record<string, Array<Record<string, unknown>>>;
+    const result = maskSensitiveFields({ users: [{ email: "a@b.com" }, { email: "c@d.com" }] }, [
+      "email",
+    ]) as Record<string, Array<Record<string, unknown>>>;
     const users = result["users"]!;
     expect(users[0]?.["email"]).toBe("[REDACTED]");
     expect(users[1]?.["email"]).toBe("[REDACTED]");
@@ -197,7 +194,11 @@ describe("createAuditLog()", () => {
 
   it("still sends to healthy transports when one fails (silent: true)", async () => {
     const good = makeTransport();
-    const bad: AuditTransport = { async send() { throw new Error("down"); } };
+    const bad: AuditTransport = {
+      async send() {
+        throw new Error("down");
+      },
+    };
     const audit = createAuditLog({ transports: [bad, good], silent: true });
 
     await audit.log({ action: "test" });
