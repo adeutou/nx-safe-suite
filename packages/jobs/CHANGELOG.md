@@ -1,5 +1,11 @@
 # @nx-safe-suite/jobs
 
+## 0.2.2
+
+### Patch Changes
+
+- e11f996: The README lists the guarantees: delivery, crashes, outages, order, idempotency and cancellation.
+
 ## 0.2.1
 
 ### Patch Changes
