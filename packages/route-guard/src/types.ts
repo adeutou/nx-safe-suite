@@ -155,6 +155,11 @@ export interface GlobalGuardOptions {
    * rejected and IP-based rate limits share one bucket.
    */
   actionHeaders?: () => HeadersInit | Promise<HeadersInit>;
+  /**
+   * Larger JSON bodies are refused (413). Only bodies read for a `body` schema
+   * count. Defaults to 1 MB; `Infinity` removes the limit.
+   */
+  maxBodyBytes?: number;
   /** Default rate-limit applied to every guarded route. */
   rateLimit?: RateLimitOptions;
   /**
@@ -216,6 +221,8 @@ export interface RouteGuardOptions<
 > {
   /** Zod schema to validate the request body. */
   body?: TBody;
+  /** Replaces the `maxBodyBytes` of `createGuard` for this route. */
+  maxBodyBytes?: number;
   /** Zod schema to validate the query string. */
   query?: TQuery;
   /** Zod schema to validate route params. */

@@ -198,11 +198,11 @@ Outside of a Route Handler, `toErrorResponse(error, options)` does the conversio
 
 ## Validation
 
-| Helper                               | Reads                                       | Can also throw               |
-| ------------------------------------ | ------------------------------------------- | ---------------------------- |
-| `parseJson(req, schema)`             | The JSON body                               | 415, or 400 `MALFORMED_JSON` |
-| `parseQuery(req, schema)`            | Query parameters; repeated ones as an array |                              |
-| `parseInput(schema, value, source?)` | Any value, e.g. route params                |                              |
+| Helper                               | Reads                                       | Can also throw                                        |
+| ------------------------------------ | ------------------------------------------- | ----------------------------------------------------- |
+| `parseJson(req, schema)`             | The JSON body                               | 415, 413 `CONTENT_TOO_LARGE`, or 400 `MALFORMED_JSON` |
+| `parseQuery(req, schema)`            | Query parameters; repeated ones as an array |                                                       |
+| `parseInput(schema, value, source?)` | Any value, e.g. route params                |                                                       |
 
 They return typed data, or throw the same error everywhere:
 
@@ -224,7 +224,9 @@ They return typed data, or throw the same error everywhere:
 
 A `ZodError` from a plain `schema.parse()` gets the same treatment, without that first segment. If you also use Zod to check data that does **not** come from the client, such as a database row, set `zodErrors: false` in `withErrorHandling`: a failure is then a 500 that reaches `onError`, instead of being blamed on the client.
 
-`parseJson` does not limit the size of the body.
+`parseJson` refuses bodies over 1 MB with a 413. Change the limit with `{ maxBodyBytes }` as the last argument.
+
+Limit the length of arrays too, with `z.array(item).max(100)`: Zod reports one problem per invalid item, and a small body can hold thousands of them. This needs Zod 4.6.6 or later to work fully, since earlier versions check every item of an array that is too long.
 
 ## Headers
 

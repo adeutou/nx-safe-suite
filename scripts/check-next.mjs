@@ -127,6 +127,7 @@ async function check(url) {
   // Writes: permissions, validation, invalidation, audit trail and job.
   assert.equal((await patch(reader, { title: "no" })).status, 403);
   assert.equal((await patch(admin, { title: "" })).status, 422);
+  assert.equal((await patch(admin, { title: "x".repeat(2 ** 20) })).status, 413);
   assert.equal((await patch(admin, { title: "second" })).status, 200);
   const updated = await call("/api/posts/1", { headers: reader });
   assert.equal((await updated.json()).data.title, "second");
