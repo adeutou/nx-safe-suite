@@ -147,6 +147,8 @@ The token comes from the header `Authorization: Bearer`, unless you give another
 
 Refused tokens count as nobody being signed in. To find out why one is refused, use `onRejected: (error) => console.warn(error)`.
 
+`route-guard` has a simpler `jwt` option of its own. Prefer this one, which requires the issuer, the audience and an expiry, and [give the user to `route-guard`](#with-the-other-packages).
+
 For tokens signed with a shared secret (HS256), replace `jwksUrl` with `secret`, of at least 32 characters.
 
 ## Roles and other data
