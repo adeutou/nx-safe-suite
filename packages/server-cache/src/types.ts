@@ -47,8 +47,7 @@ export interface CacheStore {
 // ---------------------------------------------------------------------------
 
 export type InvalidationMessage = { origin: string } & (
-  | { type: "tag" | "key"; value: string }
-  | { type: "clear" }
+  { type: "tag" | "key"; value: string } | { type: "clear" }
 );
 
 export interface InvalidationBus {
@@ -71,14 +70,7 @@ export interface CacheLock {
 
 export interface CacheErrorContext {
   operation:
-    | "get"
-    | "set"
-    | "snapshot"
-    | "invalidate"
-    | "publish"
-    | "subscribe"
-    | "lock"
-    | "refresh";
+    "get" | "set" | "snapshot" | "invalidate" | "publish" | "subscribe" | "lock" | "refresh";
   /** Index in `layers`, when a layer failed. */
   layer?: number;
 }
