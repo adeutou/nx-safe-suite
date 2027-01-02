@@ -283,7 +283,7 @@ pnpm add @nx-safe-suite/auth
     <span class="pkg-badge" style="color:var(--pkg-env);border-color:var(--pkg-env);background:rgba(59,130,246,0.08)">
       <span class="nav-dot" style="background:var(--pkg-env)"></span>@nx-safe-suite/env
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.3.0</span>
   </div>
   <h1>Environment validation</h1>
   <p class="lead">Validates <code>process.env</code> against Zod schemas at startup. If a variable is missing or invalid, the process exits immediately with a readable report. No more silent crashes in production.</p>
@@ -404,7 +404,7 @@ pnpm add @nx-safe-suite/auth
     <span class="pkg-badge" style="color:var(--pkg-api);border-color:var(--pkg-api);background:rgba(139,92,246,0.08)">
       <span class="nav-dot" style="background:var(--pkg-api)"></span>@nx-safe-suite/api-response
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.3.0</span>
   </div>
   <h1>API responses</h1>
   <p class="lead">Typed helpers that produce consistent JSON envelopes. Success responses follow the <code>{ data, meta, links? }</code> shape. Error responses follow RFC 9457 with a custom <code>code</code> field for machine-readable business errors.</p>
@@ -572,7 +572,7 @@ pnpm add @nx-safe-suite/auth
     <span class="pkg-badge" style="color:var(--pkg-guard);border-color:var(--pkg-guard);background:rgba(239,68,68,0.08)">
       <span class="nav-dot" style="background:var(--pkg-guard)"></span>@nx-safe-suite/route-guard
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.3.0</span>
   </div>
   <h1>Route guard</h1>
   <p class="lead">Declarative authentication, roles and granular permissions, attribute-based policies, distributed rate limiting, concurrency locks, and schema validation for Next.js Route Handlers and Server Actions. Configure once, apply per route.</p>
@@ -733,7 +733,7 @@ guard.<span class="fn">withGuard</span>({ permissions: [<span class="st">"posts:
     <span class="pkg-badge" style="color:var(--pkg-cache);border-color:var(--pkg-cache);background:rgba(16,185,129,0.08)">
       <span class="nav-dot" style="background:var(--pkg-cache)"></span>@nx-safe-suite/server-cache
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.3.0</span>
   </div>
   <h1>Server cache</h1>
   <p class="lead">Multi-tier caching for Next.js server code. Memory and Redis layers, tenants, namespaces and tags, stampede protection, Redis failure handling, and metrics built in.</p>
@@ -846,7 +846,7 @@ cache.<span class="fn">metrics</span>(); <span class="cm">// { hits, misses, hit
     <span class="pkg-badge" style="color:var(--pkg-audit);border-color:var(--pkg-audit);background:rgba(245,158,11,0.08)">
       <span class="nav-dot" style="background:var(--pkg-audit)"></span>@nx-safe-suite/audit-log
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.3.0</span>
   </div>
   <h1>Audit logging</h1>
   <p class="lead">Structured, GDPR-friendly audit logging. Log who did what, when, and to which resource. Sensitive fields are masked before any transport receives the entry.</p>
@@ -1026,7 +1026,7 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, () =&gt; a
     <span class="pkg-badge" style="color:var(--pkg-obs);border-color:var(--pkg-obs);background:rgba(6,182,212,0.08)">
       <span class="nav-dot" style="background:var(--pkg-obs)"></span>@nx-safe-suite/observability
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.2.0</span>
   </div>
   <h1>Observability</h1>
   <p class="lead">Logs, traces, metrics and error reports that share the same IDs. Go from a Sentry issue to its trace, and from the trace to its logs.</p>
@@ -1154,7 +1154,7 @@ obs.<span class="fn">captureException</span>(error, { tags: { provider: <span cl
     <span class="pkg-badge" style="color:var(--pkg-jobs);border-color:var(--pkg-jobs);background:rgba(236,72,153,0.08)">
       <span class="nav-dot" style="background:var(--pkg-jobs)"></span>@nx-safe-suite/jobs
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.2.0</span>
   </div>
   <h1>Background jobs</h1>
   <p class="lead">Move slow or fragile work out of the request. Jobs are kept in your Postgres or Redis, retried when they fail, and never lost silently.</p>
@@ -1277,7 +1277,7 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
     <span class="pkg-badge" style="color:var(--pkg-hooks);border-color:var(--pkg-hooks);background:rgba(132,204,22,0.08)">
       <span class="nav-dot" style="background:var(--pkg-hooks)"></span>@nx-safe-suite/webhooks
     </span>
-    <span class="pkg-version">v0.1.0</span>
+    <span class="pkg-version">v0.2.0</span>
   </div>
   <h1>Webhooks</h1>
   <p class="lead">Receive events that you can trust, once each, and send signed events to your customers.</p>
@@ -1382,7 +1382,7 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
     <span class="pkg-badge" style="color:var(--pkg-auth);border-color:var(--pkg-auth);background:rgba(167,139,250,0.08)">
       <span class="nav-dot" style="background:var(--pkg-auth)"></span>@nx-safe-suite/auth
     </span>
-    <span class="pkg-version">v0.2.0</span>
+    <span class="pkg-version">v0.3.0</span>
   </div>
   <h1>Current user</h1>
   <p class="lead">Your provider signs users in. This package reads who they are, in the same form everywhere, so that the rest of your code does not depend on the provider.</p>
@@ -1460,7 +1460,16 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
 <!-- CHANGELOG -->
 <section class="doc-section" id="sec-changelog">
   <h1>Changelog</h1>
-  <p class="lead">All notable changes to the packages in this monorepo.</p>
+  <p class="lead">The main changes. Each package lists all of its own in its <code>CHANGELOG.md</code>.</p>
+
+  <h2>January 2027</h2>
+  <p>All packages: Node.js 20 or later is required. Releases carry npm provenance and an SBOM.</p>
+
+  <h3>@nx-safe-suite/auth 0.3.0</h3>
+  <p>Types of <code>@nx-safe-suite/auth/jwt</code> are also found with the old <code>"moduleResolution": "node"</code>.</p>
+
+  <h3>Other packages</h3>
+  <p><code>env</code>, <code>api-response</code>, <code>route-guard</code>, <code>server-cache</code> and <code>audit-log</code> 0.3.0; <code>observability</code>, <code>jobs</code> and <code>webhooks</code> 0.2.0. No other change.</p>
 
   <h2>auth 0.2.0</h2>
 
@@ -1481,6 +1490,23 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
 
   <h3>@nx-safe-suite/observability</h3>
   <p>Initial release. <code>createObservability</code> with structured logs and redaction, OpenTelemetry spans and metrics, correlation IDs, <code>sentryReporter</code>, and wrappers for Route Handlers, Server Actions and background jobs.</p>
+
+  <h2>0.2.0 — December 2026</h2>
+
+  <h3>@nx-safe-suite/env</h3>
+  <p>Stricter validation, a firmer server/client boundary, detection of secrets in client variables, and errors that never print values.</p>
+
+  <h3>@nx-safe-suite/api-response</h3>
+  <p>Error handling with <code>withErrorHandling</code>, business errors, Zod validation errors, correlation IDs and cursor pagination.</p>
+
+  <h3>@nx-safe-suite/route-guard</h3>
+  <p>Permissions, attribute-based rules, distributed rate limiting on Redis, concurrency locks, and stricter role checks.</p>
+
+  <h3>@nx-safe-suite/server-cache</h3>
+  <p>Tenants, namespaces, invalidation across servers, Redis failure handling and metrics.</p>
+
+  <h3>@nx-safe-suite/audit-log</h3>
+  <p>Correlation, actor identity, change history, automatic masking, background writes, retention and signed entries.</p>
 
   <h2>0.1.0 — July 2026</h2>
 
