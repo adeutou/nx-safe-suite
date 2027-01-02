@@ -2,7 +2,7 @@ import { toMs } from "./duration";
 import type { Duration } from "./duration";
 import { signWebhook } from "./standard";
 import type { Secret } from "./standard";
-import { isPrivateHost } from "./url";
+import { isPrivateHost, PRIVATE_ADDRESS } from "./url";
 
 export interface SenderOptions {
   /** Including the first. Defaults to `3`. Use `1` in a background job. */
@@ -20,7 +20,10 @@ export interface SenderOptions {
   allowPrivateUrls?: boolean;
   /** Refuses other URLs, by throwing. Called before each attempt. */
   checkUrl?: (url: URL) => unknown;
-  /** Defaults to the global `fetch`. */
+  /**
+   * Defaults to the global `fetch`. For URLs given by customers, use `publicFetch` from
+   * `@nx-safe-suite/webhooks/node`.
+   */
   fetch?: typeof fetch;
 }
 
@@ -224,6 +227,14 @@ export function createWebhookSender(options: SenderOptions = {}): WebhookSender 
       );
     } catch (cause) {
       signal?.throwIfAborted();
+      if ((cause as { code?: unknown } | undefined)?.code === PRIVATE_ADDRESS) {
+        return new WebhookDeliveryError(`${host} leads to a private address.`, {
+          id,
+          attempts,
+          retryable: false,
+          cause,
+        });
+      }
       return new WebhookDeliveryError(
         timedOut ? `${host} did not answer within ${timeoutMs} ms.` : `${host} is not reachable.`,
         { id, attempts, retryable: true, cause },

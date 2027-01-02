@@ -14,6 +14,7 @@ Part of the [nx-safe-suite](../../README.md) monorepo.
 - [Dead-letter queue](#dead-letter-queue)
 - [Idempotency](#idempotency)
 - [Stores](#stores)
+- [Guarantees](#guarantees)
 - [Timeouts and lost workers](#timeouts-and-lost-workers)
 - [Monitoring](#monitoring)
 - [Testing](#testing)
@@ -224,6 +225,21 @@ Use `fromNodeRedis` for `redis`. Clients from `@upstash/redis` need no adapter. 
 `new MemoryJobStore()` is for development and tests: jobs are lost when the process stops.
 
 You can write your own store by implementing the `JobStore` interface.
+
+## Guarantees
+
+| Subject         | What to expect                                                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery        | At least once. A job that did its work runs again if the worker dies before recording it                                                                       |
+| Two workers     | One at a time holds a job. A worker cut off from the store for longer than `lease` can still finish its attempt while another starts the next                  |
+| Crash           | The job is taken over after `lease`, and the steps saved by `ctx.once` are not repeated                                                                        |
+| Store down      | `work` waits and continues once it is back. `enqueue` and `drain` throw                                                                                        |
+| Order           | The oldest due jobs start first, but several run together and retries come back later. Do not rely on the order: let a job add the next one with `ctx.enqueue` |
+| Same key        | One job per name and `idempotencyKey`, even when added at the same time, until the key expires (1 day once completed, 30 days once dead)                       |
+| Cancellation    | `jobs.remove(id)` deletes a job that is not running. A running job cannot be cancelled from outside                                                            |
+| `worker.stop()` | Takes no new job, waits for the running ones, then queues again those that are not finished                                                                    |
+
+Tests in CI kill workers in the middle of jobs, and cut the connection to Redis and Postgres, to check this.
 
 ## Timeouts and lost workers
 
