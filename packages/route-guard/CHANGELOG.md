@@ -1,5 +1,11 @@
 # @nx-safe-suite/route-guard
 
+## 0.4.1
+
+### Patch Changes
+
+- a8bdc84: The READMEs say when to use the JWT verification of `auth` rather than the one of `route-guard`, and what the latter does not check.
+
 ## 0.4.0
 
 ### Minor Changes
