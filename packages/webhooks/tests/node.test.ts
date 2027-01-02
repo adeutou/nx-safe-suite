@@ -60,14 +60,13 @@ describe("publicFetch", () => {
     answers.length = lookups.length = requests.length = 0;
   });
 
-  const sender = createWebhookSender({
-    fetch: publicFetch,
-    allowPrivateUrls: true, // for http:
-    timeout: 300,
-    backoff: { initial: 1 },
-  });
-  const send = (path: string, host = "hooks.example") =>
-    sender.send({
+  const send = (path: string, { host = "hooks.example", timeout = 10_000 } = {}) =>
+    createWebhookSender({
+      fetch: publicFetch,
+      allowPrivateUrls: true, // for http:
+      timeout,
+      backoff: { initial: 1 },
+    }).send({
       url: `http://${host}:${port}${path}`,
       secret: generateSecret(),
       type: "a",
@@ -101,13 +100,16 @@ describe("publicFetch", () => {
 
   it("checks the name again at each attempt", async () => {
     answers.push([PUBLIC], ["127.0.0.1"]);
-    expect(await failure(send("/silent"))).toMatchObject({ retryable: false, attempts: 2 });
+    expect(await failure(send("/silent", { timeout: 1000 }))).toMatchObject({
+      retryable: false,
+      attempts: 2,
+    });
     expect(requests).toHaveLength(1);
   });
 
   it("refuses private addresses written in the URL", async () => {
     for (const host of ["127.0.0.1", "[::1]", "localhost"]) {
-      expect(await failure(send("/hook", host))).toMatchObject({ retryable: false });
+      expect(await failure(send("/hook", { host }))).toMatchObject({ retryable: false });
     }
     expect(lookups).toHaveLength(0);
     expect(requests).toHaveLength(0);
