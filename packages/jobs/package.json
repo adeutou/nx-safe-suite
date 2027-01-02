@@ -59,7 +59,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@types/ioredis-mock": "^8.2.9",
-    "@types/node": "^25.9.3",
+    "@types/node": "^25.9.13",
     "@types/pg": "^8.23.1",
     "@upstash/redis": "^1.41.1",
     "ioredis": "^6.2.0",

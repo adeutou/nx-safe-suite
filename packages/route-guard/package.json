@@ -64,7 +64,7 @@
   },
   "devDependencies": {
     "@types/ioredis-mock": "^8.2.9",
-    "@types/node": "^25.9.3",
+    "@types/node": "^25.9.13",
     "ioredis": "^6.2.0",
     "ioredis-mock": "^9.0.0",
     "jose": "^6.3.1",
