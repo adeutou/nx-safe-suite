@@ -182,21 +182,18 @@ export const deliverWebhook = defineJob<{ endpointId: string; type: string; data
 
 A customer could enter an address of your own network, such as `http://169.254.169.254`, to make your server call it. By default, `send` only accepts `https:`, refuses private addresses and names such as `localhost`, and does not follow redirections.
 
-It does not see that a public name leads to a private address. On Node.js, check what the name resolves to:
+A public name can still lead to a private address. On Node.js, `publicFetch` checks the addresses behind the name, then connects to these same addresses, so that a hostile DNS server cannot change its answer in between:
 
 ```ts
-import { lookup } from "node:dns/promises";
-import { createWebhookSender, isPrivateHost } from "@nx-safe-suite/webhooks";
+import { createWebhookSender } from "@nx-safe-suite/webhooks";
+import { publicFetch } from "@nx-safe-suite/webhooks/node";
 
-const webhooks = createWebhookSender({
-  checkUrl: async ({ hostname }) => {
-    const addresses = await lookup(hostname, { all: true });
-    if (addresses.some(({ address }) => isPrivateHost(address))) throw new Error("Private address");
-  },
-});
+const webhooks = createWebhookSender({ fetch: publicFetch });
 ```
 
-> The name is resolved again for the request itself, so a hostile DNS server can still give another answer. If your network contains sensitive services, also block this traffic with a firewall or an egress proxy.
+It connects directly, without the proxy of `HTTP_PROXY` or `HTTPS_PROXY`. Elsewhere, such as on the Edge runtime, the address cannot be checked: send these webhooks from Node.js.
+
+To refuse other URLs, e.g. those of your own domain, throw an error in `checkUrl`, which is called before each attempt.
 
 In development, `allowPrivateUrls: true` accepts `http://localhost`.
 
@@ -291,7 +288,7 @@ expect(response.status).toBe(200);
 | `timeout`          | `"10s"` | Longest duration of one attempt               |
 | `allowPrivateUrls` | `false` | Accepts `http:` and private addresses         |
 | `checkUrl`         | none    | Throws to refuse a URL                        |
-| `fetch`            | global  | Another implementation of `fetch`             |
+| `fetch`            | global  | Use `publicFetch` for URLs of customers       |
 
 Durations are milliseconds or strings such as `"30s"`, `"5m"`, `"2h"` and `"7d"`.
 

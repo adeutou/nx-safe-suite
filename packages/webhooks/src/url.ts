@@ -15,6 +15,9 @@ function isPrivateIpv4(a: number, b: number, c: number): boolean {
   );
 }
 
+/** Code of the errors of `publicFetch`. A code, because each entry point has its own classes. */
+export const PRIVATE_ADDRESS = "ERR_PRIVATE_ADDRESS";
+
 /**
  * True for a host name or an IP address that is not reachable from the Internet:
  * loopback, private networks, cloud metadata, names such as `localhost`. It does not

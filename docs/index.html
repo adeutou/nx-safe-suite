@@ -1372,7 +1372,7 @@ process.<span class="fn">on</span>(<span class="st">"SIGTERM"</span>, <span clas
 
   <div class="callout warn">
     <strong>Names that lead to private addresses</strong>
-    The URL alone does not show this. Check the resolved addresses with <code>checkUrl</code> and <code>isPrivateHost</code>, as shown in the README of the package.
+    The URL alone does not show this. On Node.js, use <code>createWebhookSender({ fetch: publicFetch })</code>, with <code>publicFetch</code> from <code>@nx-safe-suite/webhooks/node</code>: it checks the addresses behind the name, then connects to these same addresses.
   </div>
 </section>
 
