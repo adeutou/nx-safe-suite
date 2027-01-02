@@ -138,6 +138,69 @@ jobs:
           node scripts/check-next.mjs --next ${{ matrix.next }} --react ${{ matrix.react }}
           --zod ${{ matrix.zod }} --typescript ${{ matrix.typescript }}
 
+  example:
+    name: Example app (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { database: embedded }
+          - database: Postgres and Redis
+            DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+            REDIS_URL: redis://localhost:6379
+    services:
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 20
+    env:
+      # Empty variables count as not set.
+      DATABASE_URL: ${{ matrix.DATABASE_URL }}
+      REDIS_URL: ${{ matrix.REDIS_URL }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages
+        run: pnpm build
+
+      - name: Follow the README
+        working-directory: apps/example
+        run: |
+          pnpm db:setup
+          pnpm build
+
+      - name: Install the browser
+        working-directory: apps/example
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - name: Use the app
+        working-directory: apps/example
+        run: pnpm e2e
+
   repository:
     name: Versions, circular imports, formatting
     runs-on: ubuntu-latest

@@ -9,7 +9,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "turbo run build",
+    "build": "turbo run build --filter=./packages/*",
     "dev": "turbo run dev",
     "test": "turbo run test",
     "test:servers": "turbo run test:servers",

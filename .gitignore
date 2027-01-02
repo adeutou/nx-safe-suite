@@ -13,6 +13,12 @@ out/
 
 # Testing / coverage
 coverage/
+playwright-report/
+test-results/
+
+# Example app
+apps/example/.data/
+next-env.d.ts
 
 # Env files (never commit secrets)
 .env

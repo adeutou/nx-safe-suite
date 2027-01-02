@@ -1,0 +1,51 @@
+{
+  "name": "@nx-safe-suite/example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Multi-tenant project manager that uses all the packages together.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:setup": "tsx scripts/setup.ts",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "billing": "tsx scripts/send-billing-event.ts",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@nx-safe-suite/api-response": "workspace:*",
+    "@nx-safe-suite/audit-log": "workspace:*",
+    "@nx-safe-suite/auth": "workspace:*",
+    "@nx-safe-suite/env": "workspace:*",
+    "@nx-safe-suite/jobs": "workspace:*",
+    "@nx-safe-suite/observability": "workspace:*",
+    "@nx-safe-suite/route-guard": "workspace:*",
+    "@nx-safe-suite/server-cache": "workspace:*",
+    "@nx-safe-suite/webhooks": "workspace:*",
+    "@opentelemetry/api": "^1.9.0",
+    "better-auth": "^1.7.32",
+    "ioredis": "^6.2.0",
+    "kysely": "^0.29.10",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^25.9.13",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.18",
+    "typescript": "^5.7.2"
+  }
+}
