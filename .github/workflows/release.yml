@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      id-token: write # Signs the npm provenance.
+      id-token: write # Publishes to npm without a token, and signs the provenance.
     outputs:
       published: ${{ steps.changesets.outputs.published }}
       packages: ${{ steps.changesets.outputs.publishedPackages }}
@@ -33,7 +33,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24 # Its npm supports trusted publishing.
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -51,13 +50,12 @@ jobs:
         id: changesets
         uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
         with:
+          version: pnpm version-packages
           publish: pnpm release
           title: "chore: version packages"
           commit: "chore: version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
 
   sbom:

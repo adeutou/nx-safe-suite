@@ -21,7 +21,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,mjs,md,json,yml}\" --ignore-path .gitignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,mjs,md,json,yml}\" --ignore-path .gitignore",
     "changeset": "changeset",
-    "version-packages": "changeset version",
+    "version-packages": "changeset version && node scripts/sync-docs-versions.mjs",
     "release": "turbo run build --filter=./packages/* && changeset publish",
     "clean": "turbo run clean && rm -rf node_modules"
   },

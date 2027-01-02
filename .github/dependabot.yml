@@ -18,11 +18,18 @@ updates:
       # publishing, so update both by hand.
       - dependency-name: "@changesets/cli"
         update-types: ["version-update:semver-major"]
-      # Version 5 does not run on Node.js 20, which the packages support.
+      # These versions do not run on Node.js 20, which the packages support.
       - dependency-name: vitest
         versions: [">=5"]
+      - dependency-name: tsup
+        versions: [">=9"]
+      - dependency-name: "@opentelemetry/*"
+        versions: [">=3"]
       # Tests use the oldest version that the package supports.
       - dependency-name: "@opentelemetry/api"
+      # Newer types would allow APIs that the supported Node.js versions do not have.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
