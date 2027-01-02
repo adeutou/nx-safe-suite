@@ -137,7 +137,11 @@ export class PostgresJobStore implements JobStore<PostgresClient> {
 
   /** Creates the table and its indexes if needed. Prefer a migration in production. */
   async migrate(): Promise<void> {
-    for (const statement of schemaStatements(this.tableName)) await this.client.query(statement);
+    // IF NOT EXISTS fails when several servers start at once, so they take turns. The
+    // lock needs a transaction: a single statement is one, whatever the client.
+    await this.client.query(`DO $nss$ BEGIN
+PERFORM pg_advisory_xact_lock(hashtext('${this.table}'));
+${postgresSchema(this.tableName)}END $nss$`);
   }
 
   private async rows(

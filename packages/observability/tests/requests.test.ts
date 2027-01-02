@@ -43,14 +43,15 @@ describe("withRoute", () => {
     expect(JSON.stringify(logs)).not.toContain("abc");
   });
 
-  it.each([{}, { "x-correlation-id": 'x"}\u00e9' }, { "x-correlation-id": "a".repeat(200) }])(
-    "generates an ID when there is no valid one",
-    async (headers) => {
-      const { obs } = setup();
-      const response = await obs.withRoute("/", () => new Response())(get(headers));
-      expect(response.headers.get("x-correlation-id")).toMatch(UUID);
-    },
-  );
+  it.each<Record<string, string>>([
+    {},
+    { "x-correlation-id": 'x"}\u00e9' },
+    { "x-correlation-id": "a".repeat(200) },
+  ])("generates an ID when there is no valid one", async (headers) => {
+    const { obs } = setup();
+    const response = await obs.withRoute("/", () => new Response())(get(headers));
+    expect(response.headers.get("x-correlation-id")).toMatch(UUID);
+  });
 
   it("adds the ID to immutable responses and keeps an existing one", async () => {
     const { obs } = setup();

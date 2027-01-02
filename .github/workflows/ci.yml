@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "40 5 * * 1" # Notices new versions of Next.js, React and Zod.
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -51,6 +53,89 @@ jobs:
 
       - name: Pack, install and use the packages
         run: pnpm check:packages
+
+  servers:
+    name: Real servers (${{ matrix.redis }}, ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest versions that the READMEs promise, then recent ones.
+          - { redis: "redis:5", postgres: "postgres:12" }
+          - { redis: "redis:8", postgres: "postgres:18" }
+          - { redis: "valkey/valkey:8", postgres: "postgres:16" }
+    services:
+      redis:
+        image: ${{ matrix.redis }}
+        ports: ["6379:6379"]
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 20
+    env:
+      REDIS_URL: redis://localhost:6379
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test the stores
+        run: pnpm test:servers
+
+  next:
+    name: Next.js ${{ matrix.next }}, React ${{ matrix.react }}, Zod ${{ matrix.zod }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { next: 14, react: 18, zod: 3, typescript: "5.0", node: 20 }
+          - { next: 15, react: 19, zod: 3, typescript: "5", node: 22 }
+          - { next: 16, react: 19, zod: 4, typescript: "5", node: 24 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages
+        run: pnpm build
+
+      - name: Build and use an app
+        run: >-
+          node scripts/check-next.mjs --next ${{ matrix.next }} --react ${{ matrix.react }}
+          --zod ${{ matrix.zod }} --typescript ${{ matrix.typescript }}
 
   repository:
     name: Versions, circular imports, formatting
