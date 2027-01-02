@@ -1,7 +1,7 @@
 /**
  * @nx-safe-suite/route-guard
  * Declarative RBAC, rate-limiting and schema validation middleware
- * for Next.js API Routes and Server Actions.
+ * for Next.js Route Handlers and Server Actions.
  *
  * @packageDocumentation
  */

@@ -144,8 +144,8 @@ async function check(url) {
   const signature = createHmac("sha256", WEBHOOK_KEY)
     .update(`${id}.${timestamp}.${body}`)
     .digest("base64");
-  const send = (value) =>
-    call("/api/webhooks", {
+  const send = (value, path = "/api/webhooks") =>
+    call(path, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -162,8 +162,26 @@ async function check(url) {
 
   // Edge runtime.
   assert.equal((await call("/api/edge")).status, 401);
-  const edge = await call("/api/edge", { headers: admin });
-  assert.equal((await edge.json()).data.id, "u1");
+  assert.equal((await call("/api/edge", { headers: reader })).status, 403);
+  assert.ok([400, 401].includes((await send(wrong, "/api/edge")).status));
+  for (let i = 0; i < 2; i++) assert.equal((await send(signature, "/api/edge")).status, 200);
+  const edge = await call("/api/edge", {
+    headers: { ...admin, "x-correlation-id": correlationId },
+  });
+  assert.deepEqual((await edge.json()).data, {
+    id: "u1",
+    loads: 1,
+    correlationId,
+    intact: true,
+    mails: ["a"],
+  });
+
+  // The JWT verification of route-guard, on both runtimes.
+  for (const path of ["/api/jwt", "/api/edge/jwt"]) {
+    assert.equal((await call(path, { headers: forged })).status, 401, path);
+    assert.equal((await call(path, { headers: reader })).status, 403, path);
+    assert.deepEqual(await (await call(path, { headers: admin })).json(), { id: "u1" }, path);
+  }
 
   // Server Component and Server Action, as a browser without JavaScript.
   assert.match(await (await call("/")).text(), /user:none/);

@@ -259,7 +259,7 @@ export interface GuardContext<TBody = unknown, TQuery = unknown, TParams = unkno
 }
 
 /**
- * Guarded handler function signature (API Routes).
+ * Guarded handler function signature (Route Handlers).
  */
 export type GuardedHandler<TBody = unknown, TQuery = unknown, TParams = unknown> = (
   req: Request,

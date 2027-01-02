@@ -1,6 +1,6 @@
 # Compatibility app
 
-Uses all the packages together. [`scripts/check-next.mjs`](../../scripts/check-next.mjs) installs the packed packages in a copy of it with given versions of Next.js, React and Zod, builds it and sends it requests:
+Uses all the packages together, on the Node.js runtime and on the Edge runtime. [`scripts/check-next.mjs`](../../scripts/check-next.mjs) installs the packed packages in a copy of it with given versions of Next.js, React and Zod, builds it and sends it requests:
 
 ```bash
 pnpm build

@@ -67,6 +67,21 @@ Checks run in this order, and the handler only runs if all of them pass:
 
 Every route requires a user unless it sets `auth: false`.
 
+Choose where this user comes from:
+
+| You have                                                  | Use                                                                         |
+| --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Better Auth, Auth.js, Clerk, Supabase or an OIDC provider | [`@nx-safe-suite/auth`](../auth), which also serves pages and the audit log |
+| A new project with JWTs                                   | [`@nx-safe-suite/auth/jwt`](../auth#jwt), which is stricter                 |
+| Tokens that you sign yourself, and only protected routes  | The built-in `jwt` below                                                    |
+| Your own sessions                                         | `getUserFromRequest`, below                                                 |
+
+```ts
+import { getUser } from "@/lib/auth"; // from createAuth, in @nx-safe-suite/auth
+
+createGuard({ getUserFromRequest: getUser, actionHeaders: headers });
+```
+
 **Built-in JWT.** `jwt` verifies the `Authorization: Bearer` token. The user's `id` comes from the `sub` claim, and `roles` and `permissions` from the claims of the same name.
 
 ```ts
@@ -76,6 +91,17 @@ createGuard({
 ```
 
 The algorithm is `HS256` by default. For `RS256`, `ES256` and similar, set `algorithm` and pass the public key in PEM format as `secret`.
+
+It checks less than `@nx-safe-suite/auth/jwt`:
+
+|                          | Built-in `jwt`       | `@nx-safe-suite/auth/jwt`   |
+| ------------------------ | -------------------- | --------------------------- |
+| Issuer and audience      | Only if you set them | Required                    |
+| Token without expiry     | Accepted             | Refused                     |
+| Short HS256 secret       | Accepted             | Refused below 32 characters |
+| Public keys of providers | One key, in PEM      | JWKS, with key rotation     |
+
+Always set `issuer` and `audience`, otherwise a token made for another application with the same key is accepted, and always give your tokens an `exp`.
 
 **Your own sessions.** `getUserFromRequest` replaces JWT verification:
 

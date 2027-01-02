@@ -32,8 +32,6 @@
     <span class="logo-text">nx<span>-safe-</span>suite</span>
   </a>
 
-  <div class="header-sep"></div>
-  <span class="header-meta">v1.0</span>
 
   <div class="header-right">
     <a href="https://github.com/adeutou/nx-safe-suite" target="_blank" rel="noopener" class="header-link">
@@ -95,7 +93,7 @@
       route-guard
     </a>
     <div class="nav-sub" id="sub-guard" style="display:none">
-      <a class="nav-item" onclick="navigate('guard-api-routes')">API Routes</a>
+      <a class="nav-item" onclick="navigate('guard-api-routes')">Route Handlers</a>
       <a class="nav-item" onclick="navigate('guard-actions')">Server Actions</a>
       <a class="nav-item" onclick="navigate('guard-rbac')">RBAC</a>
       <a class="nav-item" onclick="navigate('guard-rate')">Rate limiting</a>
@@ -171,42 +169,44 @@
 
   <div class="stat-row">
     <div class="stat"><span class="stat-value">9</span><span class="stat-label">packages</span></div>
-    <div class="stat"><span class="stat-value">599</span><span class="stat-label">unit tests</span></div>
+    <div class="stat"><span class="stat-value">613</span><span class="stat-label">unit tests</span></div>
     <div class="stat"><span class="stat-value">0</span><span class="stat-label">mandatory runtime deps</span></div>
     <div class="stat"><span class="stat-value">MIT</span><span class="stat-label">license</span></div>
   </div>
 
   <h2>The nine packages</h2>
+  <h3>Security</h3>
+  <p>Who can do what, and with which configuration.</p>
   <div class="card-grid">
     <div class="card" onclick="navigate('env')">
       <div class="card-dot" style="background: var(--pkg-env)"></div>
       <div class="card-name">@nx-safe-suite/env</div>
       <div class="card-desc">Strict environment variable validation with Zod, separate server and client schemas.</div>
     </div>
+    <div class="card" onclick="navigate('auth')">
+      <div class="card-dot" style="background: var(--pkg-auth)"></div>
+      <div class="card-name">@nx-safe-suite/auth</div>
+      <div class="card-desc">One typed way to read the current user, with Better Auth, Auth.js, Clerk, Supabase or JWT.</div>
+    </div>
+    <div class="card" onclick="navigate('route-guard')">
+      <div class="card-dot" style="background: var(--pkg-guard)"></div>
+      <div class="card-name">@nx-safe-suite/route-guard</div>
+      <div class="card-desc">Declarative RBAC, JWT auth, rate limiting, and schema validation for Route Handlers and Server Actions.</div>
+    </div>
+  </div>
+
+  <h3>Reliability</h3>
+  <p>The same answers, less load, and work that is not lost.</p>
+  <div class="card-grid">
     <div class="card" onclick="navigate('api-response')">
       <div class="card-dot" style="background: var(--pkg-api)"></div>
       <div class="card-name">@nx-safe-suite/api-response</div>
       <div class="card-desc">RFC 9457 error bodies, typed success envelopes, offset and cursor pagination.</div>
     </div>
-    <div class="card" onclick="navigate('route-guard')">
-      <div class="card-dot" style="background: var(--pkg-guard)"></div>
-      <div class="card-name">@nx-safe-suite/route-guard</div>
-      <div class="card-desc">Declarative RBAC, JWT auth, rate limiting, and schema validation for API Routes and Server Actions.</div>
-    </div>
     <div class="card" onclick="navigate('server-cache')">
       <div class="card-dot" style="background: var(--pkg-cache)"></div>
       <div class="card-name">@nx-safe-suite/server-cache</div>
       <div class="card-desc">Multi-tier cache with memory, Redis, TTL, tag invalidation, SWR, and stampede protection.</div>
-    </div>
-    <div class="card" onclick="navigate('audit-log')">
-      <div class="card-dot" style="background: var(--pkg-audit)"></div>
-      <div class="card-name">@nx-safe-suite/audit-log</div>
-      <div class="card-desc">Structured audit logging with PII masking, Console, HTTP webhook, and Prisma transports.</div>
-    </div>
-    <div class="card" onclick="navigate('observability')">
-      <div class="card-dot" style="background: var(--pkg-obs)"></div>
-      <div class="card-name">@nx-safe-suite/<wbr>observability</div>
-      <div class="card-desc">Structured logs, OpenTelemetry traces and metrics, correlation IDs, and Sentry reporting.</div>
     </div>
     <div class="card" onclick="navigate('jobs')">
       <div class="card-dot" style="background: var(--pkg-jobs)"></div>
@@ -218,10 +218,20 @@
       <div class="card-name">@nx-safe-suite/webhooks</div>
       <div class="card-desc">Receive and send webhooks with HMAC signatures, typed events, replay protection and retries.</div>
     </div>
-    <div class="card" onclick="navigate('auth')">
-      <div class="card-dot" style="background: var(--pkg-auth)"></div>
-      <div class="card-name">@nx-safe-suite/auth</div>
-      <div class="card-desc">One typed way to read the current user, with Better Auth, Auth.js, Clerk, Supabase or JWT.</div>
+  </div>
+
+  <h3>Observability</h3>
+  <p>What happened, and who did it.</p>
+  <div class="card-grid">
+    <div class="card" onclick="navigate('observability')">
+      <div class="card-dot" style="background: var(--pkg-obs)"></div>
+      <div class="card-name">@nx-safe-suite/<wbr>observability</div>
+      <div class="card-desc">Structured logs, OpenTelemetry traces and metrics, correlation IDs, and Sentry reporting.</div>
+    </div>
+    <div class="card" onclick="navigate('audit-log')">
+      <div class="card-dot" style="background: var(--pkg-audit)"></div>
+      <div class="card-name">@nx-safe-suite/audit-log</div>
+      <div class="card-desc">Structured audit logging with PII masking, Console, HTTP webhook, and Prisma transports.</div>
     </div>
   </div>
 
@@ -265,7 +275,8 @@ pnpm add @nx-safe-suite/auth
     <thead><tr><th>Requirement</th><th>Version</th></tr></thead>
     <tbody>
       <tr><td>Node.js</td><td>20 or later</td></tr>
-      <tr><td>Next.js</td><td>14 or later (App Router); 14, 15 and 16 are tested</td></tr>
+      <tr><td>Next.js</td><td>14 or later; 14, 15 and 16 are tested. App Router only: the Pages Router is not supported</td></tr>
+      <tr><td>Runtime</td><td>Node.js and Edge, both tested. On Edge, use <code>@upstash/redis</code> instead of clients that open TCP connections</td></tr>
       <tr><td>TypeScript</td><td>5.0 or later</td></tr>
       <tr><td>zod (peer, for env and route-guard)</td><td>3.23 or 4.x</td></tr>
       <tr><td>jose (peer, optional, for JWT auth)</td><td>4.0 or later</td></tr>
@@ -582,7 +593,7 @@ pnpm add @nx-safe-suite/auth
 <span class="kw">import</span> { z } <span class="kw">from</span> <span class="st">"zod"</span>;
 
 <span class="kw">const</span> guard = <span class="fn">createGuard</span>({
-  jwt: { secret: env.JWT_SECRET },
+  jwt: { secret: env.JWT_SECRET, issuer: <span class="st">"https://auth.example.com/"</span>, audience: <span class="st">"blog"</span> },
   rateLimit: { max: <span class="nm">100</span>, window: <span class="st">"1m"</span> },
 });
 
@@ -593,6 +604,10 @@ pnpm add @nx-safe-suite/auth
   },
 );
 </code><span class="pre-label">app/api/projects/route.ts</span></pre>
+  <div class="callout info">
+    <strong>Which JWT verification?</strong>
+    For a new project, prefer <code>@nx-safe-suite/auth/jwt</code> with <code>getUserFromRequest: getUser</code>: it requires the issuer, the audience and an expiry. The built-in <code>jwt</code> accepts tokens without expiry, and only checks the issuer and audience if you set them.
+  </div>
 </section>
 
 <!-- GUARD-API-ROUTES -->
@@ -602,7 +617,7 @@ pnpm add @nx-safe-suite/auth
       <span class="nav-dot" style="background:var(--pkg-guard)"></span>@nx-safe-suite/route-guard
     </span>
   </div>
-  <h1>API Routes</h1>
+  <h1>Route Handlers</h1>
   <h2>withGuard(routeOpts, handler)</h2>
   <div class="table-wrap">
   <table class="api-table">
@@ -633,7 +648,7 @@ pnpm add @nx-safe-suite/auth
   <pre><code><span class="kw">import</span> { headers } <span class="kw">from</span> <span class="st">"next/headers"</span>;
 
 <span class="kw">const</span> { withAction } = <span class="fn">createGuard</span>({
-  jwt: { secret: env.JWT_SECRET },
+  jwt: { secret: env.JWT_SECRET, issuer: <span class="st">"https://auth.example.com/"</span>, audience: <span class="st">"blog"</span> },
   actionHeaders: headers, <span class="cm">// required for JWT auth in actions</span>
 });
 
@@ -676,7 +691,7 @@ guard.<span class="fn">withGuard</span>(
 
   <h2>Granular permissions</h2>
   <pre><code><span class="kw">const</span> guard = <span class="fn">createGuard</span>({
-  jwt: { secret: env.JWT_SECRET },
+  jwt: { secret: env.JWT_SECRET, issuer: <span class="st">"https://auth.example.com/"</span>, audience: <span class="st">"blog"</span> },
   rolePermissions: { admin: [<span class="st">"*:*"</span>], editor: [<span class="st">"posts:*"</span>] },
 });
 
