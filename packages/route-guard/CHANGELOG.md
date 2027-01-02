@@ -1,5 +1,15 @@
 # @nx-safe-suite/route-guard
 
+## 0.4.0
+
+### Minor Changes
+
+- ca9b1c3: JSON bodies over 1 MB are now refused with a 413, before they are parsed. If you accept larger ones, raise the limit with `maxBodyBytes`: in `createGuard` or `withGuard` for route-guard, in the options of `parseJson` for api-response.
+
+### Patch Changes
+
+- ca9b1c3: A validation error lists 100 problems at most. An array with thousands of invalid items could produce a response many times larger than the request.
+
 ## 0.3.0
 
 ### Minor Changes
