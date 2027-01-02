@@ -23,4 +23,6 @@ Security fixes are made in the latest version of each package. The packages are 
 | Code is analysed for vulnerabilities                     | The [CodeQL workflow](./.github/workflows/codeql.yml)                                                              |
 | What is published works once installed                   | [`check-packages.mjs`](./scripts/check-packages.mjs), run on Node.js 20, 22 and 24                                 |
 
+If `npm audit signatures` reports invalid attestations, try again with `npx npm@11 audit signatures`: npm 10.5 rejects valid ones.
+
 Provenance and SBOMs exist for versions published from January 2027 on.

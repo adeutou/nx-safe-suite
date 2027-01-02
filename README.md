@@ -191,7 +191,7 @@ nx-safe-suite/
 │   ├── webhooks/
 │   └── auth/
 ├── docs/          # Documentation site (static HTML)
-├── apps/          # Placeholders for a future docs site and example app
+├── apps/example/  # Example app, tested with Playwright
 ├── scripts/       # Checks run in CI on versions and packed packages
 ├── tests/         # App used to test versions of Next.js, React and Zod
 └── .changeset/    # Versioning via Changesets
