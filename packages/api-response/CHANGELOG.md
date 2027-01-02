@@ -1,5 +1,11 @@
 # @nx-safe-suite/api-response
 
+## 0.4.0
+
+### Minor Changes
+
+- ca9b1c3: JSON bodies over 1 MB are now refused with a 413, before they are parsed. If you accept larger ones, raise the limit with `maxBodyBytes`: in `createGuard` or `withGuard` for route-guard, in the options of `parseJson` for api-response.
+
 ## 0.3.0
 
 ### Minor Changes
