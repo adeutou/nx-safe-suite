@@ -57,7 +57,7 @@
   ],
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
-    "@types/node": "^25.9.3",
+    "@types/node": "^26.6.12",
     "@upstash/redis": "^1.41.1",
     "ioredis": "^6.2.0",
     "ioredis-mock": "^9.0.0",

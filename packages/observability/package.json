@@ -62,7 +62,7 @@
     "@opentelemetry/core": "^2.0.0",
     "@opentelemetry/sdk-metrics": "^2.0.0",
     "@opentelemetry/sdk-trace-base": "^2.0.0",
-    "@types/node": "^25.9.3",
+    "@types/node": "^26.6.12",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
