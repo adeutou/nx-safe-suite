@@ -4,7 +4,7 @@ import { webhookStore } from "./billing";
 import { db } from "./db";
 import { jobStore } from "./jobs";
 
-export const DEMO_PASSWORD = "demo-password";
+const DEMO_PASSWORD = "demo-password";
 
 const TABLES = [
   `create table if not exists project (
