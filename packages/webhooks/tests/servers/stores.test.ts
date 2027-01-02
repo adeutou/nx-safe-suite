@@ -15,10 +15,12 @@ import { describeStore } from "../store-contract";
 
 const { REDIS_URL, DATABASE_URL } = process.env;
 if (!REDIS_URL || !DATABASE_URL) throw new Error("REDIS_URL and DATABASE_URL are required.");
+// The default protocol of node-redis needs Redis 6.
+const RESP = process.env.REDIS_RESP === "2" ? 2 : 3;
 
 const run = `nss_test_${randomUUID().slice(0, 8)}`;
 const ioredis = new Redis(REDIS_URL);
-const nodeRedis = createClient({ url: REDIS_URL });
+const nodeRedis = createClient({ url: REDIS_URL, RESP });
 const pool = new Pool({ connectionString: DATABASE_URL, max: 10 });
 let count = 0;
 

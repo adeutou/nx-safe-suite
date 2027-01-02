@@ -7,11 +7,13 @@ import { fromIoredis, fromNodeRedis, RedisLockStore, RedisRateLimiterStore } fro
 
 const { REDIS_URL } = process.env;
 if (!REDIS_URL) throw new Error("REDIS_URL is required.");
+// The default protocol of node-redis needs Redis 6.
+const RESP = process.env.REDIS_RESP === "2" ? 2 : 3;
 
 const run = `nss_test_${randomUUID().slice(0, 8)}`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ioredis = [new Redis(REDIS_URL), new Redis(REDIS_URL)];
-const nodeRedis = [createClient({ url: REDIS_URL }), createClient({ url: REDIS_URL })];
+const nodeRedis = [createClient({ url: REDIS_URL, RESP }), createClient({ url: REDIS_URL, RESP })];
 
 beforeAll(async () => {
   await Promise.all(nodeRedis.map((client) => client.connect()));

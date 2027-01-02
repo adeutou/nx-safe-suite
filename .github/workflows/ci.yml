@@ -62,7 +62,7 @@ jobs:
       matrix:
         include:
           # The oldest versions that the READMEs promise, then recent ones.
-          - { redis: "redis:5", postgres: "postgres:12" }
+          - { redis: "redis:5", postgres: "postgres:12", resp: "2" }
           - { redis: "redis:8", postgres: "postgres:18" }
           - { redis: "valkey/valkey:8", postgres: "postgres:16" }
     services:
@@ -79,6 +79,7 @@ jobs:
           --health-retries 20
     env:
       REDIS_URL: redis://localhost:6379
+      REDIS_RESP: ${{ matrix.resp }}
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - name: Checkout

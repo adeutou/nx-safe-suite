@@ -17,7 +17,7 @@
     },
     "test:servers": {
       "cache": false,
-      "env": ["REDIS_URL", "DATABASE_URL"]
+      "env": ["REDIS_URL", "REDIS_RESP", "DATABASE_URL"]
     },
     "lint": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.mjs"],

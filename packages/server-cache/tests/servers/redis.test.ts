@@ -16,12 +16,14 @@ import {
 
 const { REDIS_URL } = process.env;
 if (!REDIS_URL) throw new Error("REDIS_URL is required.");
+// The default protocol of node-redis needs Redis 6.
+const RESP = process.env.REDIS_RESP === "2" ? 2 : 3;
 
 const run = `nss_test_${randomUUID().slice(0, 8)}`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const io = new Redis(REDIS_URL);
 const ioSubscribers = [io.duplicate(), io.duplicate()];
-const node = createClient({ url: REDIS_URL });
+const node = createClient({ url: REDIS_URL, RESP });
 const nodeSubscribers = [node.duplicate(), node.duplicate()];
 
 beforeAll(async () => {
