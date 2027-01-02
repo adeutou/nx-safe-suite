@@ -8,8 +8,21 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      # These only work together when their versions match.
+      opentelemetry:
+        patterns: ["@opentelemetry/*"]
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Major versions go with those of changesets/action. Pull requests do not test
+      # publishing, so update both by hand.
+      - dependency-name: "@changesets/cli"
+        update-types: ["version-update:semver-major"]
+      # Version 5 does not run on Node.js 20, which the packages support.
+      - dependency-name: vitest
+        versions: [">=5"]
+      # Tests use the oldest version that the package supports.
+      - dependency-name: "@opentelemetry/api"
 
   - package-ecosystem: github-actions
     directory: /
@@ -18,5 +31,8 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      actions:
-        patterns: ["*"]
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "changesets/action"
+        update-types: ["version-update:semver-major"]
