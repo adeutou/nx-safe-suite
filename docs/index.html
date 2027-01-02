@@ -515,7 +515,7 @@ pnpm add @nx-safe-suite/auth
 </code><span class="pre-label">TypeScript</span></pre>
 
   <h2>Validation errors</h2>
-  <p><code>parseJson</code>, <code>parseQuery</code> and <code>parseInput</code> accept Zod 3 and Zod 4 schemas. They return typed data, or throw a 422 <code>VALIDATION_ERROR</code> listing each invalid field.</p>
+  <p><code>parseJson</code>, <code>parseQuery</code> and <code>parseInput</code> accept Zod 3 and Zod 4 schemas. They return typed data, or throw a 422 <code>VALIDATION_ERROR</code> listing each invalid field. <code>parseJson</code> refuses bodies over 1 MB (413); change this with <code>maxBodyBytes</code>.</p>
   <pre><code><span class="kw">const</span> input = <span class="kw">await</span> <span class="fn">parseJson</span>(req, UserSchema);
 <span class="cm">// errors: [{ pointer: "/body/email", message: "Invalid email address", code: "invalid_format" }]</span>
 </code><span class="pre-label">TypeScript</span></pre>

@@ -23,6 +23,11 @@ export interface ValidationOptions {
   status?: 400 | 422;
 }
 
+export interface JsonOptions extends ValidationOptions {
+  /** Larger bodies are refused (413). Defaults to 1 MB; `Infinity` removes the limit. */
+  maxBodyBytes?: number;
+}
+
 /** Where the invalid value comes from, first segment of the pointers. */
 type Source = "body" | "query" | "params" | "headers";
 
@@ -108,18 +113,43 @@ export async function parseInput<T>(
   throw validationError(result.error.issues, source, options, result.error);
 }
 
+/** Returns undefined as soon as the body exceeds the limit, without reading the rest. */
+async function readText(req: Request, maxBytes: number): Promise<string | undefined> {
+  // Without this, a body already read would look empty.
+  if (req.bodyUsed) throw new TypeError("The request body was already read.");
+  if (Number(req.headers.get("content-length")) > maxBytes) return undefined;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      reader.cancel().catch(() => {});
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /**
  * Reads and validates a JSON body.
  *
- * @throws ApiError 415 if the body is not declared as JSON, 400
- * `MALFORMED_JSON` if it cannot be parsed, 422 `VALIDATION_ERROR` if it does not
+ * @throws ApiError 415 if the body is not declared as JSON, 413 if it is larger
+ * than `maxBodyBytes`, 400 `MALFORMED_JSON` if it cannot be parsed, 422 `VALIDATION_ERROR` if it does not
  * match the schema.
  */
 export async function parseJson<T>(
   req: Request,
   schema: SchemaLike<T>,
-  options?: ValidationOptions,
+  options: JsonOptions = {},
 ): Promise<T> {
+  const { maxBodyBytes = 1024 * 1024 } = options;
+  // NaN, e.g. from a missing environment variable, would silently remove the limit.
+  if (!(maxBodyBytes >= 0)) throw new TypeError("`maxBodyBytes` must be a positive number.");
   const mediaType = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
   if (!/^application\/(?:[\w.!#$&^-]+\+)?json$/.test(mediaType)) {
     throw new ApiError({
@@ -129,7 +159,14 @@ export async function parseJson<T>(
     });
   }
   // Apart from parsing: a body already read is a bug, not a client error.
-  const text = await req.text();
+  const text = await readText(req, maxBodyBytes);
+  if (text === undefined) {
+    throw new ApiError({
+      status: 413,
+      code: "CONTENT_TOO_LARGE",
+      detail: "The request body is too large.",
+    });
+  }
   let body: unknown;
   try {
     body = JSON.parse(text);

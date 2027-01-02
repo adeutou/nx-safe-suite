@@ -281,6 +281,22 @@ describe("reading requests", () => {
     expect(isApiError(await caught(() => parseJson(req, schema)))).toBe(false);
   });
 
+  it("refuses large bodies, whether or not their size is announced", async () => {
+    const text = JSON.stringify({ a: 1, pad: "é".repeat(1000) });
+    const size = new TextEncoder().encode(text).length;
+    const tooLarge = { status: 413, code: "CONTENT_TOO_LARGE" };
+    const read = (req: Request, maxBodyBytes?: number) =>
+      caught(() => parseJson(req, schema, { maxBodyBytes }));
+    expect(await read(post(text), size - 1)).toMatchObject(tooLarge);
+    expect(await parseJson(post(text), schema, { maxBodyBytes: size })).toEqual({ a: 1 });
+
+    const announced = post('{"a":1}');
+    announced.headers.set("content-length", "5000");
+    expect(await read(announced, 1000)).toMatchObject(tooLarge);
+    expect(await read(post(" ".repeat(1024 * 1024) + '{"a":1}'))).toMatchObject(tooLarge);
+    expect(isApiError(await read(post(text), Number.NaN))).toBe(false);
+  });
+
   it("caps the number of field errors", async () => {
     const thrown = await caught(() =>
       parseInput(

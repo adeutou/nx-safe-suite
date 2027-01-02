@@ -54,14 +54,14 @@ export const POST = guard.withGuard(
 
 Checks run in this order, and the handler only runs if all of them pass:
 
-| Step                     | Failure     |
-| ------------------------ | ----------- |
-| 1. Rate limit            | 429         |
-| 2. Authentication        | 401         |
-| 3. Roles and permissions | 403         |
-| 4. Zod validation        | 400/415/422 |
-| 5. Policies (ABAC)       | 403         |
-| 6. Concurrency lock      | 409         |
+| Step                     | Failure         |
+| ------------------------ | --------------- |
+| 1. Rate limit            | 429             |
+| 2. Authentication        | 401             |
+| 3. Roles and permissions | 403             |
+| 4. Zod validation        | 400/413/415/422 |
+| 5. Policies (ABAC)       | 403             |
+| 6. Concurrency lock      | 409             |
 
 ## Authentication
 
@@ -140,7 +140,10 @@ export const PATCH = guard.withGuard(
 
 - `body` must be sent as JSON (415 otherwise). Malformed JSON gives a 400.
 - Query values are strings: use `z.coerce.number()` for numbers. A repeated parameter becomes an array.
-- A 422 lists every problem as `{ pointer: "/body/title", message }`.
+- A body over 1 MB gives a 413. Change the limit with `maxBodyBytes`, for all routes or for one.
+- A 422 lists the problems as `{ pointer: "/body/title", message }`, 100 at most.
+
+Limit the length of arrays too, with `z.array(item).max(100)`: Zod reports one problem per invalid item, and a small body can hold thousands of them. This needs Zod 4.6.6 or later to work fully, since earlier versions check every item of an array that is too long.
 
 ## Distributed rate limiting
 
@@ -239,6 +242,7 @@ A handler can also throw a `GuardError` subclass, such as `ForbiddenError`. It b
 | `rolePermissions`    | Permissions granted by each role                                         |
 | `rateLimit`          | Default limit: `{ max, window, keyFrom?, store?, name?, failOpen? }`     |
 | `lockStore`          | Store for `concurrency`. In memory by default, so limited to one process |
+| `maxBodyBytes`       | Largest JSON body, in bytes. 1 MB by default                             |
 | `actionHeaders`      | Pass `headers` from `next/headers` for Server Actions                    |
 | `on…` hooks          | See [Error responses](#error-responses)                                  |
 
@@ -253,6 +257,7 @@ A handler can also throw a `GuardError` subclass, such as `ForbiddenError`. It b
 | `rateLimit`               | Replaces the default limit; `false` disables it                   |
 | `concurrency`             | `{ key, ttl?, store? }`. `ttl` is `"30s"` by default              |
 | `body`, `query`, `params` | Zod schemas, `withGuard` only                                     |
+| `maxBodyBytes`            | Replaces the limit of `createGuard`, `withGuard` only             |
 | `input`                   | Zod schema, `withAction` only                                     |
 
 Durations are milliseconds, or strings such as `"30s"`, `"15m"`, `"1h"` or `"1d"`.

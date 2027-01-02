@@ -48,12 +48,19 @@ function problemJson(
 const TITLES: Record<number, string> = {
   400: "Bad Request",
   409: "Conflict",
+  413: "Content Too Large",
   415: "Unsupported Media Type",
 };
 
 // ---------------------------------------------------------------------------
 // Input parsing and validation
 // ---------------------------------------------------------------------------
+
+/** Keeps a body with thousands of invalid items from producing a huge response. */
+const MAX_ISSUES = 100;
+
+/** The same as the default of Next.js for Server Actions. */
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 
 async function collectIssues(
   schema: ZodTypeAny | undefined,
@@ -66,6 +73,7 @@ async function collectIssues(
   if (result.success) return result.data;
 
   for (const issue of result.error.issues) {
+    if (issues.length === MAX_ISSUES) break;
     issues.push({ pointer: `/${[prefix, ...issue.path].join("/")}`, message: issue.message });
   }
   return undefined;
@@ -87,7 +95,34 @@ function entriesToObject<T>(entries: Iterable<[string, T]>): Record<string, T | 
   );
 }
 
-async function readJsonBody(req: Request): Promise<unknown> {
+function assertMaxBodyBytes(value: number | undefined): void {
+  // NaN, e.g. from a missing environment variable, would silently remove the limit.
+  if (value !== undefined && !(value >= 0)) {
+    throw new Error("route-guard: `maxBodyBytes` must be a positive number.");
+  }
+}
+
+/** Returns undefined as soon as the body exceeds the limit, without reading the rest. */
+async function readText(req: Request, maxBytes: number): Promise<string | undefined> {
+  if (Number(req.headers.get("content-length")) > maxBytes) return undefined;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      reader.cancel().catch(() => {});
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+async function readJsonBody(req: Request, maxBytes: number): Promise<unknown> {
   if (req.method === "GET" || req.method === "HEAD") return undefined;
 
   const contentType = req.headers.get("content-type");
@@ -97,11 +132,18 @@ async function readJsonBody(req: Request): Promise<unknown> {
   if (mediaType !== "application/json" && !/^application\/[\w.-]+\+json$/.test(mediaType)) {
     throw new GuardError("Request body must be JSON.", 415, "UNSUPPORTED_MEDIA_TYPE");
   }
+  let text: string | undefined;
+  let body: unknown;
   try {
-    return await req.json();
+    text = await readText(req, maxBytes);
+    if (text !== undefined) body = JSON.parse(text);
   } catch {
     throw new GuardError("Request body is not valid JSON.", 400, "BAD_REQUEST");
   }
+  if (text === undefined) {
+    throw new GuardError("Request body is too large.", 413, "CONTENT_TOO_LARGE");
+  }
+  return body;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,6 +170,7 @@ async function readJsonBody(req: Request): Promise<unknown> {
  * ```
  */
 export function createGuard(globalOpts: GlobalGuardOptions = {}) {
+  assertMaxBodyBytes(globalOpts.maxBodyBytes);
   if (globalOpts.rolePermissions) assertRolePermissions(globalOpts.rolePermissions);
 
   /** Fail when the route is defined rather than silently skip a check. */
@@ -283,13 +326,16 @@ export function createGuard(globalOpts: GlobalGuardOptions = {}) {
   ) {
     type Context = GuardContext<z.infer<TBody>, z.infer<TQuery>, z.infer<TParams>>;
     assertAccessOptions(routeOpts);
+    assertMaxBodyBytes(routeOpts.maxBodyBytes);
+    const maxBodyBytes =
+      routeOpts.maxBodyBytes ?? globalOpts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
     async function loadContext(
       req: Request,
       nextParams: unknown,
       user: GuardUser,
     ): Promise<Context> {
-      const rawBody = routeOpts.body ? await readJsonBody(req) : undefined;
+      const rawBody = routeOpts.body ? await readJsonBody(req, maxBodyBytes) : undefined;
       const rawQuery = entriesToObject(new URL(req.url).searchParams);
       // `params` is a Promise since Next.js 15, a plain object before.
       const rawParams =

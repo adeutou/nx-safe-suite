@@ -211,6 +211,61 @@ describe("input validation", () => {
     expect(await run(user, { body }, {}, req)).toMatchObject({ status: 200 });
   });
 
+  it("refuses large bodies, whether or not their size is announced", async () => {
+    const text = JSON.stringify({ name: "x".repeat(2000) });
+    const limits = { body, maxBodyBytes: 1000 };
+    const denied = { status: 413, called: false };
+    const { res, ...result } = await run(user, limits, {}, post(text));
+    expect(result).toEqual(denied);
+    expect(await res.json()).toMatchObject({ status: 413, code: "CONTENT_TOO_LARGE" });
+    expect(await run(user, limits, {}, post("{}", { "Content-Length": "5000" }))).toMatchObject(
+      denied,
+    );
+    expect(await run(user, { body }, { maxBodyBytes: 1000 }, post(text))).toMatchObject(denied);
+
+    // The route wins over the default, and the limit itself is allowed.
+    const exact = { body, maxBodyBytes: text.length };
+    expect(await run(user, exact, { maxBodyBytes: 1000 }, post(text))).toMatchObject({
+      status: 200,
+    });
+    const big = post({ name: "x".repeat(1024 * 1024) });
+    expect(await run(user, { body }, {}, big)).toMatchObject(denied);
+  });
+
+  it("counts bytes and decodes characters split between chunks", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ name: "é€😀" }));
+    const send = () =>
+      new Request(URL_, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: new ReadableStream({
+          start(controller) {
+            for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+            controller.close();
+          },
+        }),
+        duplex: "half",
+      } as RequestInit);
+    const { withGuard } = createGuard({ getUserFromRequest: () => user });
+    const echo = (maxBodyBytes: number) =>
+      withGuard({ body, maxBodyBytes }, (_req, ctx) => new Response(ctx.body.name))(send());
+    expect(await (await echo(bytes.length)).text()).toBe("é€😀");
+    expect((await echo(bytes.length - 1)).status).toBe(413);
+  });
+
+  it("refuses a limit that would not limit anything", () => {
+    expect(() => createGuard({ maxBodyBytes: Number(undefined) })).toThrow(/maxBodyBytes/);
+    const { withGuard } = createGuard({});
+    expect(() => withGuard({ maxBodyBytes: -1 }, () => new Response())).toThrow(/maxBodyBytes/);
+  });
+
+  it("lists 100 problems at most", async () => {
+    const tags = z.object({ tags: z.array(z.string()) });
+    const { res } = await run(user, { body: tags }, {}, post({ tags: Array(5000).fill(1) }));
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { errors: unknown[] }).errors).toHaveLength(100);
+  });
+
   it("does not collapse duplicated query parameters", async () => {
     const query = z.object({ id: z.string() });
     const req = new Request(`${URL_}?id=mine&id=theirs`);

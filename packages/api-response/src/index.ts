@@ -67,7 +67,7 @@ export type {
   OffsetQuery,
   PageQueryOptions,
 } from "./pagination";
-export type { SchemaLike, ValidationIssueLike, ValidationOptions } from "./validation";
+export type { JsonOptions, SchemaLike, ValidationIssueLike, ValidationOptions } from "./validation";
 export type { ErrorHandlingOptions, RequestResponder, ToErrorResponseOptions } from "./handler";
 
 /**
