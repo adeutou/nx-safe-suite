@@ -40,7 +40,18 @@ pnpm add @nx-safe-suite/env @nx-safe-suite/api-response @nx-safe-suite/route-gua
 
 `zod` 3 or 4 is required by `env` and `route-guard`. `route-guard` also needs `jose` if you use its built-in JWT authentication, and `observability` needs `@opentelemetry/api`.
 
-The packages need Node.js 20 or later. They are tested on Node.js 20, 22 and 24, including once packed and installed.
+## Compatibility
+
+CI tests these versions on every change, with the packages as they are published:
+
+|            | Tested versions                                                             |
+| ---------- | --------------------------------------------------------------------------- |
+| Node.js    | 20, 22 and 24                                                               |
+| Next.js    | 14 with React 18, 15 and 16 with React 19, in an app that uses all packages |
+| Zod        | 3 and 4                                                                     |
+| TypeScript | 5.0 and the latest 5.x                                                      |
+| Redis      | 5 and 8, and Valkey 8, with `ioredis` and `redis`                           |
+| Postgres   | 12, 16 and 18, with `pg`                                                    |
 
 ## Using them together
 
@@ -182,6 +193,7 @@ nx-safe-suite/
 ├── docs/          # Documentation site (static HTML)
 ├── apps/          # Placeholders for a future docs site and example app
 ├── scripts/       # Checks run in CI on versions and packed packages
+├── tests/         # App used to test versions of Next.js, React and Zod
 └── .changeset/    # Versioning via Changesets
 ```
 
@@ -198,6 +210,9 @@ pnpm lint        # run ESLint
 pnpm format      # format with Prettier
 
 pnpm check:packages   # after a build: pack, install and use every package
+pnpm test:servers     # test the stores on REDIS_URL and DATABASE_URL
+node scripts/check-next.mjs --next 16   # after a build: use the packages in an app
+
 pnpm check:cycles     # look for circular imports
 pnpm check:versions   # compare the versions with the ones on npm
 ```

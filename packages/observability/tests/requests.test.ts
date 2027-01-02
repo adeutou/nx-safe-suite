@@ -40,17 +40,18 @@ describe("withRoute", () => {
       traceId: expect.any(String),
     });
     // The query string may hold secrets.
-    expect(JSON.stringify(logs)).not.toContain("abc");
+    expect(JSON.stringify(logs)).not.toContain("not-hex");
   });
 
-  it.each([{}, { "x-correlation-id": 'x"}\u00e9' }, { "x-correlation-id": "a".repeat(200) }])(
-    "generates an ID when there is no valid one",
-    async (headers) => {
-      const { obs } = setup();
-      const response = await obs.withRoute("/", () => new Response())(get(headers));
-      expect(response.headers.get("x-correlation-id")).toMatch(UUID);
-    },
-  );
+  it.each<Record<string, string>>([
+    {},
+    { "x-correlation-id": 'x"}\u00e9' },
+    { "x-correlation-id": "a".repeat(200) },
+  ])("generates an ID when there is no valid one", async (headers) => {
+    const { obs } = setup();
+    const response = await obs.withRoute("/", () => new Response())(get(headers));
+    expect(response.headers.get("x-correlation-id")).toMatch(UUID);
+  });
 
   it("adds the ID to immutable responses and keeps an existing one", async () => {
     const { obs } = setup();
@@ -381,7 +382,11 @@ describe("error reporting", () => {
 });
 
 describe("onRequestError", () => {
-  const request = { path: "/orders?token=abc", method: "GET", headers: { "x-request-id": ["r1"] } };
+  const request = {
+    path: "/orders?token=not-hex",
+    method: "GET",
+    headers: { "x-request-id": ["r1"] },
+  };
   const context = { routerKind: "App Router", routePath: "/orders", routeType: "render" };
 
   it("reports rendering errors and waits for them to be sent", async () => {
@@ -397,7 +402,7 @@ describe("onRequestError", () => {
     await obs.onRequestError(new Error("x"), request, context);
     expect(sent).toBe(true);
     expect(logs).toMatchObject([{ correlationId: "r1", route: "/orders", routeType: "render" }]);
-    expect(JSON.stringify(logs)).not.toContain("abc");
+    expect(JSON.stringify(logs)).not.toContain("not-hex");
   });
 
   it("skips what another copy of the module reported, and redirects", async () => {

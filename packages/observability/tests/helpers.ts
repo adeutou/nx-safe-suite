@@ -71,4 +71,4 @@ export function nextError(digest: string): Error {
 }
 
 export const get = (headers: Record<string, string> = {}) =>
-  new Request("https://shop.test/api/orders/7?token=abc", { headers });
+  new Request("https://shop.test/api/orders/7?token=not-hex", { headers });

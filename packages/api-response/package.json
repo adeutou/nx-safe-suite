@@ -32,7 +32,7 @@
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "clean": "rm -rf dist .turbo node_modules"
   },
   "publishConfig": {
@@ -53,6 +53,7 @@
     "hateoas"
   ],
   "devDependencies": {
+    "@types/node": "^25.9.3",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8",

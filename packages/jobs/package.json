@@ -30,9 +30,10 @@
   "scripts": {
     "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"tests/servers/**\"",
+    "test:servers": "vitest run tests/servers",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "clean": "rm -rf dist .turbo node_modules"
   },
   "publishConfig": {
@@ -57,10 +58,14 @@
   ],
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@types/ioredis-mock": "^8.2.9",
     "@types/node": "^25.9.3",
+    "@types/pg": "^8.23.1",
     "@upstash/redis": "^1.41.1",
     "ioredis": "^6.2.0",
     "ioredis-mock": "^9.0.0",
+    "pg": "^8.23.1",
+    "redis": "^6.4.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8",

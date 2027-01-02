@@ -12,6 +12,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test": "turbo run test",
+    "test:servers": "turbo run test:servers",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "check:cycles": "madge --circular --extensions ts --exclude \"(^|/)(dist|node_modules)/\" packages",

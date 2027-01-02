@@ -46,6 +46,8 @@ export default tseslint.config(
     languageOptions: {
       globals: {
         AbortSignal: "readonly",
+        Buffer: "readonly",
+        FormData: "readonly",
         console: "readonly",
         fetch: "readonly",
         process: "readonly",

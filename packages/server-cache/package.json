@@ -30,9 +30,10 @@
   "scripts": {
     "build": "tsup src/index.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"tests/servers/**\"",
+    "test:servers": "vitest run tests/servers",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "clean": "rm -rf dist .turbo node_modules"
   },
   "publishConfig": {
@@ -54,6 +55,8 @@
     "stale-while-revalidate"
   ],
   "devDependencies": {
+    "@types/ioredis-mock": "^8.2.9",
+    "@types/node": "^25.9.3",
     "@upstash/redis": "^1.41.1",
     "ioredis": "^6.2.0",
     "ioredis-mock": "^9.0.0",

@@ -215,7 +215,7 @@ import { fromIoredis, RedisJobStore } from "@nx-safe-suite/jobs";
 const store = new RedisJobStore({ client: fromIoredis(new Redis(process.env.REDIS_URL!)) });
 ```
 
-Use `fromNodeRedis` for `redis`. Clients from `@upstash/redis` need no adapter. Requires Redis 5 or later.
+Use `fromNodeRedis` for `redis`. Clients from `@upstash/redis` need no adapter. Requires Redis 5 or later. With Redis 5, give `RESP: 2` to `createClient` if you use `redis` 6, whose default protocol needs Redis 6.
 
 > Redis can lose jobs unless it is configured to keep them: enable persistence (AOF) and set `maxmemory-policy` to `noeviction`. Do not share an instance that is used as a cache. If losing a job is not acceptable, prefer Postgres.
 

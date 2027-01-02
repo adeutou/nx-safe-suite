@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { z } from "zod";
 import { createEnv } from "../src/create-env";
 import { EnvValidationError } from "../src/errors";
@@ -103,7 +103,7 @@ describe("createEnv", () => {
   });
 
   describe("validation failures with onValidationError: 'exit' (default)", () => {
-    let exitSpy: ReturnType<typeof vi.spyOn>;
+    let exitSpy: MockInstance<typeof process.exit>;
     let errorSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
@@ -136,7 +136,6 @@ describe("createEnv", () => {
     it("throws synchronously if a client key doesn't match the prefix", () => {
       expect(() =>
         createEnv({
-          // @ts-expect-error -- intentionally invalid key for the test
           client: { API_URL: z.string() },
           runtimeEnv: { API_URL: "https://x.test" },
         }),
@@ -155,7 +154,6 @@ describe("createEnv", () => {
 
     it("skips the prefix check entirely when clientPrefix is an empty string", () => {
       const env = createEnv({
-        // @ts-expect-error -- intentionally bypassing the prefix convention
         client: { FOO: z.string() },
         runtimeEnv: { FOO: "bar" },
         clientPrefix: "",
