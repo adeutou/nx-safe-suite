@@ -1,5 +1,11 @@
 # @nx-safe-suite/webhooks
 
+## 0.2.1
+
+### Patch Changes
+
+- 6ad1d14: `migrate()` of the Postgres stores no longer fails when several servers call it at the same time on a new database.
+
 ## 0.2.0
 
 ### Minor Changes
